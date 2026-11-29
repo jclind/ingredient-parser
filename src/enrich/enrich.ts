@@ -71,6 +71,10 @@ export function nameCandidates(name: string): string[] {
   return out
 }
 
+// A transport can reject with anything, including null.
+const errorMessage = (err: unknown): string =>
+  err instanceof Error ? err.message : String(err)
+
 const defaultTransport: Transport = (url: string) =>
   (globalThis as unknown as { fetch: Transport }).fetch(url)
 
@@ -92,13 +96,23 @@ export function createProxyProvider(opts: EnricherOptions = {}): IngredientProvi
         res = await transport(url)
       } catch (err) {
         throw new EnrichError(
-          `Network error contacting ingredient proxy: ${(err as Error).message}`
+          `Network error contacting ingredient proxy: ${errorMessage(err)}`
         )
       }
       if (res.status === 404) return null
       if (!res.ok) throw new EnrichError('Ingredient proxy request failed', res.status)
 
-      const body = (await res.json()) as { data?: NeutralIngredient | null } | null
+      // A malformed or cut-off body rejects here. Callers catch EnrichError,
+      // so the SyntaxError must not escape as itself.
+      let body: { data?: NeutralIngredient | null } | null
+      try {
+        body = (await res.json()) as { data?: NeutralIngredient | null } | null
+      } catch (err) {
+        throw new EnrichError(
+          `Unreadable response from ingredient proxy: ${errorMessage(err)}`,
+          res.status
+        )
+      }
       const n = body?.data
       if (!n || !n.name) return null
 

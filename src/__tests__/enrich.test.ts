@@ -105,6 +105,29 @@ describe('createProxyProvider', () => {
     await expect(provider(t).lookup('x')).rejects.toThrow(/Network error/)
   })
 
+  // A malformed or truncated body made json() reject with a SyntaxError, which
+  // escaped past callers that catch EnrichError.
+  it('throws EnrichError when the body is not readable JSON', async () => {
+    const t: Transport = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected end of JSON input')
+      },
+    })
+    const err = await provider(t).lookup('x').catch(e => e)
+    expect(err).toBeInstanceOf(EnrichError)
+    expect(err.status).toBe(200)
+    expect(err.message).toMatch(/Unexpected end of JSON input/)
+  })
+
+  it('throws EnrichError when the transport rejects with a non-Error', async () => {
+    const t: Transport = () => Promise.reject(null)
+    const err = await provider(t).lookup('x').catch(e => e)
+    expect(err).toBeInstanceOf(EnrichError)
+    expect(err.message).toMatch(/Network error/)
+  })
+
   it('resolves the image URL at the requested size', async () => {
     const p = createProxyProvider({
       imageSize: '500x500',
