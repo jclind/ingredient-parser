@@ -239,6 +239,16 @@ describe('parse — v2 rich output', () => {
       expect(() => parse(42)).toThrow(TypeError)
     })
 
+    // Informal parses all handed back one shared quantity object, so scaling
+    // one result changed the quantity of every later informal parse.
+    it('gives each informal parse its own quantity object', () => {
+      const a = parse('a pinch of salt')
+      a.quantity.value = 99
+      const b = parse('a handful of raisins')
+      expect(b.quantity).toEqual({ value: 1, min: 1, max: 1, isRange: false, isApproximate: false })
+      expect(b.quantity).not.toBe(a.quantity)
+    })
+
     it('does not throw on empty / gibberish', () => {
       expect(() => parse('')).not.toThrow()
       expect(() => parse('!!! $$$')).not.toThrow()

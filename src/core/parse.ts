@@ -83,8 +83,10 @@ function parseContainerMeasure(
   return container ? { value: q.value, def: m.def, container } : null
 }
 
-const QTY_ONE = { value: 1, min: 1, max: 1, isRange: false, isApproximate: false }
-const QTY_NONE = { value: null, min: null, max: null, isRange: false, isApproximate: false }
+// Factories, not shared constants: a caller that scales one result in place
+// must not change the quantity of every later parse.
+const qtyOne = () => ({ value: 1, min: 1, max: 1, isRange: false, isApproximate: false })
+const qtyNone = () => ({ value: null, min: null, max: null, isRange: false, isApproximate: false })
 
 export function parse(input: unknown): ParsedIngredientV2 {
   if (typeof input !== 'string') {
@@ -135,13 +137,13 @@ export function parse(input: unknown): ParsedIngredientV2 {
 
   // 5. informal unit ("a pinch of salt", "handful spinach") OR quantity+unit.
   //    Both branches converge on the same `nameText` for descriptor extraction.
-  let quantity: ParsedIngredientV2['quantity'] = QTY_NONE
+  let quantity: ParsedIngredientV2['quantity'] = qtyNone()
   let unitDef: UnitDef | null = null
   let nameText: string
 
   const informal = head.match(INFORMAL_RE)
   if (informal) {
-    quantity = QTY_ONE
+    quantity = qtyOne()
     unitDef = INFORMAL_DEFS.find(u => u.name === informal[1].toLowerCase()) ?? null
     nameText = informal[2].trim()
   } else {
