@@ -37,6 +37,14 @@
     "test": "jest",
     "prepublishOnly": "npm run build"
   },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^25.6.0",
+    "jest": "^30.3.0",
+    "rimraf": "^6.1.3",
+    "ts-jest": "^29.4.9",
+    "typescript": "^6.0.3"
+  },
   "jest": {
     "preset": "ts-jest",
     "testEnvironment": "node",

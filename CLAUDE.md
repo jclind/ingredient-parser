@@ -21,7 +21,7 @@ npm run demo              # parse+enrich with a built-in fake proxy (offline)
 npm run demo -- --live    # enrich against the real Railway proxy (needs the /v2 route deployed)
 ```
 
-**Dependency note:** `node_modules` is symlinked from `../ingredient-parser` (shared toolchain). If tests fail with missing deps, run `npm install` here or recreate the symlink.
+**Dependency note:** `node_modules` is symlinked from `../ingredient-parser` (shared toolchain). The toolchain is also declared in `devDependencies`, so a fresh clone gets it from `npm install`. Don't run `npm install` here while `node_modules` is the symlink: npm writes through it into the v1 checkout's `node_modules` and can change what v1 has installed. If tests fail with missing deps, recreate the symlink, or delete it and run `npm install`.
 
 ## Architecture
 
