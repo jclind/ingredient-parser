@@ -32,6 +32,31 @@ describe('parse — v2 rich output', () => {
     it('mixed number', () => {
       expect(parse('1 1/2 cups broth').quantity.value).toBe(1.5)
     })
+
+    // "1-1/2" is a common spelling of one and a half. It used to parse as a
+    // descending range from 1 to 0.5, and enrichment priced one cup.
+    it('hyphenated mixed number', () => {
+      const r = parse('1-1/2 cups flour')
+      expect(r.quantity).toMatchObject({ value: 1.5, min: 1.5, max: 1.5, isRange: false })
+      expect(r.unit?.name).toBe('cup')
+      expect(r.ingredient.name).toBe('flour')
+      expect(parse('2-3/4 cups milk').quantity.value).toBe(2.75)
+    })
+
+    it('a range can end on a hyphenated mixed number', () => {
+      expect(parse('1-1-1/2 cups flour').quantity).toMatchObject({
+        min: 1,
+        max: 1.5,
+        isRange: true,
+      })
+    })
+
+    it('still reads fraction-to-fraction and whole-to-whole ranges', () => {
+      expect(parse('1/2-3/4 cup sugar').quantity).toMatchObject({ min: 0.5, max: 0.75, isRange: true })
+      expect(parse('1-2 cups pasta').quantity).toMatchObject({ min: 1, max: 2, isRange: true })
+      // an improper fraction is not the tail of a mixed number
+      expect(parse('1-3/2 cups milk').quantity).toMatchObject({ min: 1, max: 1.5, isRange: true })
+    })
   })
 
   describe('unit object', () => {

@@ -30,6 +30,18 @@ function readNumber(s: string): { value: number; len: number } | null {
   if (m) {
     return mk(parseInt(m[1], 10) + evalFraction(parseInt(m[2], 10), parseInt(m[3], 10)), m[0].length)
   }
+  // hyphenated mixed number: "1-1/2". Read as one and a half, not a range
+  // from 1 down to 1/2. Only a whole number of at least 1 followed by a
+  // proper fraction qualifies, since that range would always descend.
+  m = s.match(/^(\d+)-(\d+)\/(\d+)/)
+  if (m) {
+    const whole = parseInt(m[1], 10)
+    const num = parseInt(m[2], 10)
+    const den = parseInt(m[3], 10)
+    if (whole >= 1 && den > 0 && num < den) {
+      return mk(whole + num / den, m[0].length)
+    }
+  }
   m = s.match(/^(\d+)\/(\d+)/) // fraction: "1/2", "1/0"
   if (m) {
     return mk(evalFraction(parseInt(m[1], 10), parseInt(m[2], 10)), m[0].length)

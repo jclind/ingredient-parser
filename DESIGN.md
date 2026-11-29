@@ -284,7 +284,9 @@ Surfaced by code review; documented rather than fixed because they are rare,
 malformed, or the safe fix is non-obvious. None throw; all degrade predictably.
 
 - **Descending ranges** (`"5-2 cups"`) are accepted as-is (`min:5, max:2`); no
-  validation/swap. Real recipe ranges are ascending.
+  validation/swap. Real recipe ranges are ascending. The one descending shape
+  recipes do write, a whole number then a proper fraction (`"1-1/2 cups"`), is
+  read as a mixed number (1.5), not a range.
 - **Negative quantities** (`"-2 cups"`) → `value: null`, and `-2` stays in the
   name. Negatives aren't meaningful for ingredients.
 - **Scientific notation** (`"1e3 cups"`) parses the leading `1`, not `1000`;
