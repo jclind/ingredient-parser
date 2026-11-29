@@ -8,8 +8,11 @@
 // Single vocabulary, used for both inline (in the name) and comment text — so
 // "minced garlic" and "garlic, minced" produce the same `preparation: ['minced']`.
 
+// Size words. Also allowed between a number and its unit ("1 large can").
+export const SIZE_WORDS = ['small', 'medium', 'large']
+
 // Size + quality words → ingredient.descriptors. Removed from the name.
-export const DESCRIPTOR_WORDS = ['small', 'medium', 'large', 'fresh', 'dried', 'canned']
+export const DESCRIPTOR_WORDS = [...SIZE_WORDS, 'fresh', 'dried', 'canned']
 
 // Prep verbs stripped from the name when they appear INLINE (before the noun).
 // Kept deliberately tiny. A word before the noun is usually part of the product

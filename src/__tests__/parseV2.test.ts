@@ -95,6 +95,23 @@ describe('parse — v2 rich output', () => {
       expect(r.unit).toBeNull()
     })
 
+    it('keeps the unit when a size word comes before it', () => {
+      const r = parse('2 large cloves garlic')
+      expect(r.quantity.value).toBe(2)
+      expect(r.unit?.name).toBe('clove')
+      expect(r.ingredient.name).toBe('garlic')
+      expect(r.ingredient.descriptors).toEqual(['large'])
+      expect(parse('a small can of tomatoes').unit?.name).toBe('can')
+      expect(parse('a small can of tomatoes').ingredient.name).toBe('tomatoes')
+    })
+
+    it('leaves a size word alone when no unit follows it', () => {
+      const r = parse('1 large onion')
+      expect(r.unit).toBeNull()
+      expect(r.ingredient.name).toBe('onion')
+      expect(r.ingredient.descriptors).toEqual(['large'])
+    })
+
     it('keeps quality descriptor', () => {
       const r = parse('1 cup fresh basil')
       expect(r.ingredient.name).toBe('basil')
@@ -381,6 +398,19 @@ describe('parse — v2 rich output', () => {
         // the enricher looks up
         expect(r.ingredient.name).toBe('salsa')
       }
+    })
+
+    // The size word sat between the number and the unit, so the unit match
+    // failed and "can black beans" became the name, with the label lost.
+    it('reads a container after a size word ("1 large can (15 oz)")', () => {
+      const r = parse('1 large can (15 oz) black beans')
+      expect(r.unit?.name).toBe('can')
+      expect(r.containerSize).toEqual({
+        value: 15,
+        unit: expect.objectContaining({ name: 'ounce' }),
+      })
+      expect(r.ingredient.name).toBe('black beans')
+      expect(r.ingredient.descriptors).toContain('large')
     })
 
     it('is null when the unit is not a container', () => {

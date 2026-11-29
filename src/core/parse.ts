@@ -22,6 +22,7 @@ import {
   stripTrailingPurpose,
   preparationFromComment,
   dedupe,
+  SIZE_WORDS,
 } from './descriptors.js'
 import type { ParsedIngredientV2 } from './types.js'
 
@@ -84,6 +85,24 @@ function parseContainerMeasure(
   return container ? { value: q.value, def: m.def, container, total: false } : null
 }
 
+const SIZE_PREFIX_RE = new RegExp(`^(${SIZE_WORDS.join('|')})\\s+`)
+
+/**
+ * Match a unit at the start of `text`, also past one size word: "large can",
+ * "small cloves". The size word is skipped only when a unit follows it, so
+ * "large eggs" still reaches the name and its descriptor list.
+ */
+function matchUnitAfterSize(
+  text: string
+): { def: UnitDef; rest: string; size: string | null } | null {
+  const direct = matchLeadingUnit(text)
+  if (direct) return { ...direct, size: null }
+  const size = text.match(SIZE_PREFIX_RE)
+  if (!size) return null
+  const m = matchLeadingUnit(text.slice(size[0].length))
+  return m ? { ...m, size: size[1] } : null
+}
+
 // Factories, not shared constants: a caller that scales one result in place
 // must not change the quantity of every later parse.
 const qtyOne = () => ({ value: 1, min: 1, max: 1, isRange: false, isApproximate: false })
@@ -142,6 +161,8 @@ export function parse(input: unknown): ParsedIngredientV2 {
   let quantity: ParsedIngredientV2['quantity'] = qtyNone()
   let unitDef: UnitDef | null = null
   let nameText: string
+  // a size word read off the front of the unit ("1 large can")
+  const unitSize: string[] = []
 
   const informal = head.match(INFORMAL_RE)
   if (informal) {
@@ -152,14 +173,14 @@ export function parse(input: unknown): ParsedIngredientV2 {
     const q = parseQuantity(head)
     let { value, min, max } = q
     let rest = q.rest
-    let unitMatch = matchLeadingUnit(rest)
+    let unitMatch = matchUnitAfterSize(rest)
     // leading indefinite article before a unit ("a cup of sugar",
     // "a tablespoon of oil") → treat as quantity 1, like "a pinch".
     if (!unitMatch && value === null) {
       const article = rest.match(/^(an?)\s+/i)
       if (article) {
         const afterArticle = rest.slice(article[0].length)
-        const m = matchLeadingUnit(afterArticle)
+        const m = matchUnitAfterSize(afterArticle)
         if (m) {
           value = min = max = 1
           rest = afterArticle
@@ -169,6 +190,7 @@ export function parse(input: unknown): ParsedIngredientV2 {
     }
     quantity = { value, min, max, isRange: q.isRange, isApproximate: q.isApproximate }
     unitDef = unitMatch ? unitMatch.def : null
+    if (unitMatch?.size) unitSize.push(unitMatch.size)
     // drop a connective "of" left after a real unit ("liter of milk" → "milk")
     nameText = (unitMatch ? unitMatch.rest : rest).replace(/^of\s+/i, '')
   }
@@ -227,7 +249,7 @@ export function parse(input: unknown): ParsedIngredientV2 {
     unit: toUnit(unitDef),
     ingredient: {
       name: split.name,
-      descriptors: dedupe(split.descriptors),
+      descriptors: dedupe([...unitSize, ...split.descriptors]),
       preparation,
     },
     containerSize,
