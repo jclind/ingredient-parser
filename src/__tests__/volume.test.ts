@@ -43,6 +43,17 @@ describe('lookupDensity', () => {
     expect(lookupDensity('buttermilk')).toBe(1.03)
   })
 
+  // Longest term alone let a modifier beat the head noun: "almond" (6) beat
+  // "milk" (4) and priced almond milk at the nut density.
+  it('takes the term that ends the name, the head noun, over a longer modifier', () => {
+    expect(lookupDensity('almond milk')).toBe(1.03)
+    expect(lookupDensity('onion salt')).toBe(1.2)
+    expect(lookupDensity('peanut oil')).toBe(0.92)
+    expect(lookupDensity('corn oil')).toBe(0.92)
+    expect(lookupDensity('almond flour')).toBe(0.53)
+    expect(lookupDensity('sugar snap peas')).toBe(0.57)
+  })
+
   it('handles plurals', () => {
     expect(lookupDensity('rolled oats')).toBe(0.38)
     expect(lookupDensity('chopped carrots')).toBe(0.54)

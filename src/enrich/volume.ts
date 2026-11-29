@@ -30,10 +30,10 @@ export function volumeToMl(quantity: number, unitName: string): number | null {
 }
 
 // Approximate densities (g/ml) for common cooking ingredients, grouped by aisle
-// for readability. Order here does NOT decide precedence: matching is
-// longest-term-first (see DENSITY_MATCHERS), so a specific entry beats a broader
-// one wherever either sits in this list. Add entries in whichever group reads
-// best.
+// for readability. Order here does NOT decide precedence: the term that ends
+// latest in the name wins, then the longest (see DENSITY_MATCHERS), so a
+// specific entry beats a broader one wherever either sits in this list. Add
+// entries in whichever group reads best.
 //
 // Only add a density you'd defend. Anything absent declines to a null price,
 // which the caller renders as "no price" rather than a wrong one, so an honest
@@ -211,21 +211,28 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // match inside "boiling", and `\bwaters?\b` doesn't match inside "watermelon".
 // The optional trailing `s` keeps plurals working ("rolled oats", "carrots").
 //
-// **Longest term wins**, so "peanut butter" (13) beats "butter" (6) and "cream
-// cheese" beats "cream" without anyone having to maintain list order by hand.
-// This mirrors the longest-alias-first rule the unit registry already uses.
+// **The head noun wins.** English names put the substance last ("almond milk"
+// is milk, "onion salt" is salt), so the term whose match ends latest in the
+// name is taken. Longest term breaks a tie, so "peanut butter" (13) beats
+// "butter" (6), which ends in the same place, and "cream cheese" beats
+// "cream". Nobody has to maintain list order by hand.
 const DENSITY_MATCHERS: { re: RegExp; density: number }[] = DENSITIES.flatMap(
   ({ match, density }) => match.map(term => ({ term, density }))
 )
   .sort((a, b) => b.term.length - a.term.length)
-  .map(({ term, density }) => ({ re: new RegExp(`\\b${escapeRegExp(term)}s?\\b`), density }))
+  .map(({ term, density }) => ({ re: new RegExp(`\\b${escapeRegExp(term)}s?\\b`, 'g'), density }))
 
 export function lookupDensity(ingredientName: string): number | null {
   const name = ingredientName.toLowerCase()
+  let best: { end: number; density: number } | null = null
+  // Matchers run longest first, so a strict `>` keeps the longer term on a tie.
   for (const { re, density } of DENSITY_MATCHERS) {
-    if (re.test(name)) return density
+    for (const m of name.matchAll(re)) {
+      const end = (m.index ?? 0) + m[0].length
+      if (!best || end > best.end) best = { end, density }
+    }
   }
-  return null
+  return best ? best.density : null
 }
 
 /**
