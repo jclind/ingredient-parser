@@ -13,6 +13,21 @@ export interface QuantityResult {
   rest: string // text after the consumed quantity
 }
 
+// A number written with comma thousands separators: 1 to 3 digits, then one or
+// more groups of exactly 3. English only, so "1,500" is fifteen hundred.
+const GROUPED_NUMBER = '\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?'
+const THOUSANDS_RE = new RegExp(`^(${GROUPED_NUMBER})(?!\\d|,\\d)`)
+const GROUPED_ANYWHERE_RE = new RegExp(`(?<![\\d.,])${GROUPED_NUMBER}(?!\\d|,\\d)`, 'g')
+
+/**
+ * Index of the first comma that separates text, skipping the commas inside a
+ * grouped number like "1,000". Returns -1 when there is none.
+ */
+export function firstSplitComma(text: string): number {
+  const masked = text.replace(GROUPED_ANYWHERE_RE, n => n.replace(/,/g, ' '))
+  return masked.indexOf(',')
+}
+
 /** safe fraction eval: "1/2" → 0.5, "1/0" → 0 */
 function evalFraction(numerator: number, denominator: number): number {
   if (denominator === 0) return 0
@@ -46,6 +61,8 @@ function readNumber(s: string): { value: number; len: number } | null {
   if (m) {
     return mk(evalFraction(parseInt(m[1], 10), parseInt(m[2], 10)), m[0].length)
   }
+  m = s.match(THOUSANDS_RE) // thousands separators: "1,000", "1,500.5"
+  if (m) return mk(parseFloat(m[1].replace(/,/g, '')), m[0].length)
   m = s.match(/^(\d*\.\d+|\d+)/) // decimal or integer, incl. leading-dot ".5"
   if (m) return mk(parseFloat(m[1]), m[0].length)
   return null

@@ -102,7 +102,8 @@ interface ParsedIngredientV2 {
   and "unknown". Spellings are folded onto one canonical form each (`to serve` →
   `for serving`; `as required`/`as desired` → `as needed`).
 - **comment** — everything after the first comma plus any parenthetical content,
-  joined and trimmed; `null` when absent. (The legacy projection maps this back
+  joined and trimmed; `null` when absent. A thousands separator (`"1,000 g"`)
+  is part of the number and doesn't count as that comma. (The legacy projection maps this back
   to `''` to preserve the v1 contract.)
 
 ### Inverted form

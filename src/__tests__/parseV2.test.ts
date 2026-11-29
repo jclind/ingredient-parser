@@ -274,6 +274,29 @@ describe('parse — v2 rich output', () => {
       expect(b.quantity).not.toBe(a.quantity)
     })
 
+    // The first-comma split cut "1,000 g flour" into quantity 1, an empty name,
+    // and comment "000 g flour", so enrichment never looked flour up.
+    it('reads a thousands separator as part of the number', () => {
+      const r = parse('1,000 g flour')
+      expect(r.quantity).toMatchObject({ value: 1000, min: 1000, max: 1000 })
+      expect(r.unit?.name).toBe('gram')
+      expect(r.ingredient.name).toBe('flour')
+      expect(r.comment).toBeNull()
+    })
+
+    it('still splits the comment at the first real comma', () => {
+      const r = parse('about 1,500 g sugar, sifted')
+      expect(r.quantity).toMatchObject({ value: 1500, isApproximate: true })
+      expect(r.ingredient.name).toBe('sugar')
+      expect(r.comment).toBe('sifted')
+      expect(parse('1,000-1,500 ml water').quantity).toMatchObject({ min: 1000, max: 1500, isRange: true })
+      expect(parse('2 eggs, 100 g sugar').ingredient.name).toBe('eggs')
+    })
+
+    it('reads a thousands separator in a container measure', () => {
+      expect(parse('1 bottle (1,000 ml) broth').containerSize?.value).toBe(1000)
+    })
+
     it('does not throw on empty / gibberish', () => {
       expect(() => parse('')).not.toThrow()
       expect(() => parse('!!! $$$')).not.toThrow()

@@ -8,7 +8,7 @@
 //   descriptor/prep extraction
 
 import { convertFractions } from './fractions.js'
-import { parseQuantity } from './quantity.js'
+import { firstSplitComma, parseQuantity } from './quantity.js'
 import {
   CONTAINER_UNITS,
   matchLeadingUnit,
@@ -119,7 +119,8 @@ export function parse(input: unknown): ParsedIngredientV2 {
 
   let head = noParen
   const commentParts: string[] = []
-  const commaIdx = noParen.indexOf(',')
+  // a comma inside "1,000" is part of the number, not the start of a comment
+  const commaIdx = firstSplitComma(noParen)
   if (commaIdx !== -1) {
     head = noParen.slice(0, commaIdx).trim()
     const after = noParen.slice(commaIdx + 1).replace(/^[,\s]+/, '').trim()
