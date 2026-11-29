@@ -178,6 +178,31 @@ describe('createEnricher', () => {
     expect(data?.price).toBeNull()
   })
 
+  // parse() pulls "chopped" and "grated" out of the name, so the table's
+  // "chopped tomatoes" and "grated cheese" entries were never reached and both
+  // rows came back with no price.
+  it('puts a stripped preparation back for the density lookup', async () => {
+    const enrich = createEnricher({
+      transport: async () => res(200, { data: neutral({ name: 'tomatoes' }) }),
+    })
+    const tomatoes = await enrich(parse('1 cup chopped tomatoes'))
+    expect(tomatoes?.price).toMatchObject({ basis: 'gram', confidence: 'low' })
+    expect(tomatoes?.price?.grams).toBeCloseTo(236.588 * 1.0)
+
+    const cheese = await enrich(parse('1 cup grated cheese'))
+    expect(cheese?.price?.grams).toBeCloseTo(236.588 * 0.42)
+    const shredded = await enrich(parse('1 cup cheese, shredded'))
+    expect(shredded?.price?.grams).toBeCloseTo(236.588 * 0.42)
+  })
+
+  it('keeps the bare name when it already has a density', async () => {
+    const enrich = createEnricher({
+      transport: async () => res(200, { data: neutral({ name: 'carrots' }) }),
+    })
+    const data = await enrich(parse('1 cup carrots, chopped'))
+    expect(data?.price?.grams).toBeCloseTo(236.588 * 0.54)
+  })
+
   it('still prices a countable unit from the per-unit estimate', async () => {
     const enrich = createEnricher({
       transport: async () =>

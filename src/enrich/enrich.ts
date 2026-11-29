@@ -7,7 +7,7 @@
 
 import type { ParsedIngredientV2 } from '../core/types.js'
 import { calculatePrice, type ToGrams } from './price.js'
-import { makeDensityToGrams } from './volume.js'
+import { lookupDensity, makeDensityToGrams } from './volume.js'
 import { buildImageUrl } from './spoonacular.js'
 import { freePrice, isFreeIngredient, isNegligibleAmount } from './free.js'
 import type {
@@ -118,6 +118,21 @@ export function createProxyProvider(opts: EnricherOptions = {}): IngredientProvi
 }
 
 /**
+ * The name to look a density up by. parse() strips "chopped" and "grated"
+ * from the name, while the table has entries like "chopped tomatoes" and
+ * "grated cheese", so when the bare name has no density each preparation
+ * word is tried in front of it. The bare name wins when it has one.
+ */
+function densityName(name: string, preparation: string[]): string {
+  if (lookupDensity(name) !== null) return name
+  for (const prep of preparation) {
+    const withPrep = `${prep} ${name}`
+    if (lookupDensity(withPrep) !== null) return withPrep
+  }
+  return name
+}
+
+/**
  * Build an `enrich(parsed)` function. Looks the parsed ingredient name up via
  * the provider and attaches a quantity-aware `price`. Returns `null` when the
  * ingredient can't be looked up or isn't found.
@@ -166,7 +181,8 @@ export function createEnricher(
 
     // Default to a density-aware converter bound to this ingredient, so volume
     // units (cup of flour) get an estimated gram price; opt out via opts.toGrams.
-    const toGrams: ToGrams = opts.toGrams ?? makeDensityToGrams(name)
+    const toGrams: ToGrams =
+      opts.toGrams ?? makeDensityToGrams(densityName(name, parsed.ingredient.preparation ?? []))
     const price = calculatePrice(
       parsed.quantity.value,
       parsed.unit,
