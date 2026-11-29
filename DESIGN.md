@@ -159,6 +159,11 @@ an injectable `Transport` (fetch-compatible), so the flow is unit-tested with a
 fake — no live server needed. Spoonacular mapping is isolated in one file
 (`enrich/spoonacular.ts`) so swapping providers is local.
 
+**Lookup deadline.** Each lookup has a deadline (`timeoutMs`, default 10 s,
+request and body read together). Past it the lookup throws `EnrichError` and
+aborts the signal handed to the transport. With four name fallbacks the worst
+case is four deadlines in a row.
+
 **Name fallback chain.** The real proxy is an exact-match cache, so a richer
 parsed name ("boneless chicken breast") misses while the base noun
 ("chicken breast") hits. On a miss the enricher retries with progressively

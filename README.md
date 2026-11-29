@@ -73,6 +73,7 @@ Exported utilities; `UNITS` is the full unit registry, `CONTAINER_UNITS` the sub
 | `nameFallbacks` | `boolean` | `true` | On a miss, retry with progressively shorter names |
 | `toGrams` | `ToGrams` | mass + density | Custom unit→grams converter for pricing |
 | `transport` | `Transport` | `fetch` | Inject a fetch-compatible transport (for tests) |
+| `timeoutMs` | `number` | `10000` | Deadline per proxy lookup, request and body together; past it the lookup throws `EnrichError`. Each name fallback gets its own. `0` waits as long as the transport does |
 
 ## Output
 

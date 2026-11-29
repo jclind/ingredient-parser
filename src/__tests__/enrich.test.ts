@@ -128,6 +128,44 @@ describe('createProxyProvider', () => {
     expect(err.message).toMatch(/Network error/)
   })
 
+  // A stalled proxy held the whole enrich call until the transport gave up,
+  // which an injected transport might never do.
+  it('rejects with EnrichError when a lookup passes its deadline', async () => {
+    let signal: AbortSignal | undefined
+    const t: Transport = (_url, init) => {
+      signal = init?.signal
+      return new Promise(() => {})
+    }
+    const err = await createProxyProvider({ transport: t, timeoutMs: 20 })
+      .lookup('x')
+      .catch(e => e)
+    expect(err).toBeInstanceOf(EnrichError)
+    expect(err.message).toMatch(/20 ms/)
+    // the default transport hands this signal to fetch, which cancels the request
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('counts a stalled body read against the deadline', async () => {
+    const t: Transport = async () => ({
+      ok: true,
+      status: 200,
+      json: () => new Promise(() => {}),
+    })
+    await expect(
+      createProxyProvider({ transport: t, timeoutMs: 20 }).lookup('x')
+    ).rejects.toThrow(EnrichError)
+  })
+
+  it('timeoutMs: 0 turns the deadline off', async () => {
+    const slow: Transport = () =>
+      new Promise(resolve => setTimeout(() => resolve(res(200, { data: neutral() })), 40))
+    const off = await createProxyProvider({ transport: slow, timeoutMs: 0 }).lookup('rice')
+    expect(off?.data.name).toBe('rice')
+    await expect(
+      createProxyProvider({ transport: slow, timeoutMs: 10 }).lookup('rice')
+    ).rejects.toThrow(EnrichError)
+  })
+
   it('resolves the image URL at the requested size', async () => {
     const p = createProxyProvider({
       imageSize: '500x500',
