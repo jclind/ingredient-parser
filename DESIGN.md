@@ -90,7 +90,9 @@ interface ParsedIngredientV2 {
   an amount, and nobody sells "one can" as a priceable item. When a parenthetical
   carries a mass or volume it is recorded here so pricing can use the real
   measure. Read as the size of **one** container: `"2 cans (14.5 oz each)"` and
-  the far more common `"2 cans (14.5 oz)"` both mean 14.5 oz per can. The measure
+  the far more common `"2 cans (14.5 oz)"` both mean 14.5 oz per can.
+  `"2 cans (30 oz total)"` is divided by the count to 15 oz per can, and is
+  `null` when the count is missing or a range. The measure
   stays in `comment` as well, deliberately — `comment` is documented as the raw
   text, the legacy projection has no `containerSize` to fall back on, and a cook
   shopping for the recipe wants to see the can size.

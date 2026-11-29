@@ -293,6 +293,21 @@ describe('parse — v2 rich output', () => {
       expect(r.containerSize?.value).toBe(14.5)
     })
 
+    // "total" used to be read like "each", so 2 cans (30 oz total) priced 60 oz.
+    it('divides a "total" measure by the container count', () => {
+      const r = parse('2 cans (30 oz total) black beans')
+      expect(r.quantity.value).toBe(2)
+      expect(r.containerSize?.value).toBe(15)
+      expect(r.containerSize?.unit.name).toBe('ounce')
+      expect(parse('1 can (15 oz total) black beans').containerSize?.value).toBe(15)
+    })
+
+    it('declines a "total" measure when the count is not a single number', () => {
+      expect(parse('2-3 cans (30 oz total) black beans').containerSize).toBeNull()
+      expect(parse('cans (30 oz total) black beans').containerSize).toBeNull()
+      expect(parse('0 cans (30 oz total) black beans').containerSize).toBeNull()
+    })
+
     it('reads a bare plural the same way ("2 cans (14.5 oz)")', () => {
       const r = parse('2 cans (14.5 oz) diced tomatoes')
       expect(r.containerSize?.value).toBe(14.5)

@@ -48,9 +48,10 @@ function toUnit(def: UnitDef | null | undefined) {
   }
 }
 
-// Words allowed to trail a container measure inside a parenthetical. "each" and
-// "total" are how authors write the multiplier. Anything else means the
-// parenthetical is prose, not a measure, so it is ignored.
+// Words allowed to trail a container measure inside a parenthetical. "each"
+// and "total" are how authors write the multiplier: "each" is per container,
+// "total" covers all of them. Anything else means the parenthetical is prose,
+// not a measure, so it is ignored.
 const MEASURE_TRAILERS = new Set(['', 'each', 'total'])
 
 const CONTAINER_DEFS = UNITS.filter(u => CONTAINER_UNITS.has(u.name))
@@ -66,7 +67,7 @@ const CONTAINER_DEFS = UNITS.filter(u => CONTAINER_UNITS.has(u.name))
  */
 function parseContainerMeasure(
   text: string
-): { value: number; def: UnitDef; container: UnitDef | null } | null {
+): { value: number; def: UnitDef; container: UnitDef | null; total: boolean } | null {
   const q = parseQuantity(text)
   if (q.value === null || !Number.isFinite(q.value) || q.value <= 0) return null
   const m = matchLeadingUnit(q.rest)
@@ -75,12 +76,12 @@ function parseContainerMeasure(
 
   const trailer = m.rest.trim()
   if (MEASURE_TRAILERS.has(trailer)) {
-    return { value: q.value, def: m.def, container: null }
+    return { value: q.value, def: m.def, container: null, total: trailer === 'total' }
   }
   const container = CONTAINER_DEFS.find(
     u => u.name === trailer || u.plural === trailer
   )
-  return container ? { value: q.value, def: m.def, container } : null
+  return container ? { value: q.value, def: m.def, container, total: false } : null
 }
 
 // Factories, not shared constants: a caller that scales one result in place
@@ -177,7 +178,9 @@ export function parse(input: unknown): ParsedIngredientV2 {
   //     ingredient can't be priced at all. The parenthetical is read as the
   //     size of ONE container. "2 cans (14.5 oz each)" and the far more common
   //     "2 cans (14.5 oz)" both mean 14.5 oz per can, so consumers multiply by
-  //     `quantity`. Only the first parseable parenthetical is taken.
+  //     `quantity`. "2 cans (30 oz total)" is divided back to 15 oz per can, and
+  //     declined when the count is missing or a range, since there is nothing
+  //     to divide by. Only the first parseable parenthetical is taken.
   //
   //     The measure stays in `comment` as well. `comment` is documented as the
   //     raw text, v1 consumers read it to show the can size on the page, and a
@@ -191,11 +194,17 @@ export function parse(input: unknown): ParsedIngredientV2 {
       if (!measure) continue
       // Only adopt a container from inside the parens when the head supplied
       // no unit. "2 cups (500 ml) milk" already has a real unit and must keep it.
+      let perContainer = measure.value
+      if (measure.total) {
+        const count = quantity.value
+        if (quantity.isRange || count === null || !(count > 0)) continue
+        perContainer = measure.value / count
+      }
       if (!unitIsContainer) {
         if (!measure.container) continue
         unitDef = measure.container
       }
-      containerSize = { value: measure.value, unit: toUnit(measure.def)! }
+      containerSize = { value: perContainer, unit: toUnit(measure.def)! }
       break
     }
   }

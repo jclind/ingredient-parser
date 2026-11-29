@@ -211,6 +211,22 @@ describe('createEnricher', () => {
     expect(withCan?.price?.cents).toBe(withMass?.price?.cents)
   })
 
+  it('prices a "total" container measure once, not once per container', async () => {
+    const enrich = createEnricher({
+      transport: async () =>
+        res(200, {
+          data: neutral({
+            name: 'black beans',
+            estimatedPrices: { perGramCents: 0.15, perUnitCents: 0.15 },
+          }),
+        }),
+    })
+    const total = await enrich(parse('2 cans (30 oz total) black beans'))
+    const mass = await enrich(parse('30 oz black beans'))
+    expect(total?.price?.grams).toBeCloseTo(850.49, 1)
+    expect(total?.price?.cents).toBe(mass?.price?.cents)
+  })
+
   it('a container with no label size still declines rather than guessing', async () => {
     const enrich = createEnricher({
       transport: async () =>
