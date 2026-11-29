@@ -485,6 +485,33 @@ describe('parse — v2 rich output', () => {
       expect(r.unit?.name).toBe('teaspoon')
     })
 
+    // The strip only looked at the end of the raw text, so a closing paren hid
+    // the phrase, and a trailing parenthetical hid the phrase before it.
+    it('reads the phrase from inside a parenthetical', () => {
+      const r = parse('salt (to taste)')
+      expect(r.purpose).toBe('to taste')
+      expect(r.ingredient.name).toBe('salt')
+      expect(r.comment).toBeNull()
+      const q = parse('1 tsp salt (or to taste)')
+      expect(q.purpose).toBe('to taste')
+      expect(q.quantity.value).toBe(1)
+      expect(q.comment).toBeNull()
+    })
+
+    it('keeps the rest of a parenthetical that ends in the phrase', () => {
+      const r = parse('black pepper (optional, as needed)')
+      expect(r.purpose).toBe('as needed')
+      expect(r.ingredient.name).toBe('black pepper')
+      expect(r.comment).toBe('optional')
+    })
+
+    it('strips the phrase when a parenthetical follows it', () => {
+      const r = parse('salt to taste (optional)')
+      expect(r.purpose).toBe('to taste')
+      expect(r.ingredient.name).toBe('salt')
+      expect(r.comment).toBe('optional')
+    })
+
     it('is null when no phrase is present', () => {
       expect(parse('flour').purpose).toBeNull()
       expect(parse('2 cups flour').purpose).toBeNull()

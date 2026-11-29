@@ -34,7 +34,7 @@ ingredientParser(input, options)              # top-level convenience
 ```
 
 ### Parse pipeline (`src/core/parse.ts`)
-One pass: normalize (unicode fractions → ascii, lowercase, length-cap) → join hyphenated descriptors → strip trailing purpose phrase (**recorded** as `purpose`, not discarded) → split comment (all parens + first comma) → inverted-form lift (`juice of 1 lemon`) → informal-or-quantity → unit match → container-size lift → descriptor/preparation extraction.
+One pass: normalize (unicode fractions → ascii, lowercase, length-cap) → join hyphenated descriptors → lift parens → strip trailing purpose phrase, outside the parens or inside one (**recorded** as `purpose`, not discarded) → split comment (all parens + first comma) → inverted-form lift (`juice of 1 lemon`) → informal-or-quantity → unit match → container-size lift → descriptor/preparation extraction.
 
 - `core/quantity.ts` — one `readNumber` primitive (mixed/fraction/decimal/leading-dot) reused for both ends of a range.
 - `core/units.ts` — **config-driven unit registry** (`UNITS`). Add a unit = one entry. Longest-alias-first matching; `UNIT_MODIFIERS` skipped; `SELF_NAMING_UNITS` (e.g. `bay leaf`) name themselves.

@@ -257,6 +257,12 @@ describe('createEnricher', () => {
     expect(data?.price).toMatchObject({ cents: 0, basis: 'free' })
   })
 
+  it('prices "salt (to taste)" free, the same as "salt to taste"', async () => {
+    const enrich = createEnricher({ transport: async () => res(404, {}) })
+    const data = await enrich(parse('salt (to taste)'))
+    expect(data?.price).toMatchObject({ cents: 0, basis: 'free' })
+  })
+
   // A miss is still a miss for everything else. Only a row we KNOW is free gets
   // rescued; inventing data for an unknown ingredient would be worse than null.
   it('still returns null when a non-free lookup misses', async () => {

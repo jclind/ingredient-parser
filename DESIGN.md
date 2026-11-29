@@ -100,7 +100,9 @@ interface ParsedIngredientV2 {
   away. It carries the one fact that separates "no amount exists" from "the
   author forgot one", which is exactly what pricing needs to decide between $0.00
   and "unknown". Spellings are folded onto one canonical form each (`to serve` →
-  `for serving`; `as required`/`as desired` → `as needed`).
+  `for serving`; `as required`/`as desired` → `as needed`). The phrase can end
+  the text outside the parens (`"salt to taste (optional)"`) or end a
+  parenthetical (`"salt (to taste)"`); outside wins when both carry one.
 - **comment** — everything after the first comma plus any parenthetical content,
   joined and trimmed; `null` when absent. A thousands separator (`"1,000 g"`)
   is part of the number and doesn't count as that comma. (The legacy projection maps this back

@@ -2,8 +2,8 @@
 // consecutive-T hack, no Italian "q.b." leakage.
 //
 // Pipeline (one path — informal units flow through the same cleanup stages):
-//   normalize → join hyphenated descriptors → strip trailing purpose →
-//   split comment (parens + comma) → inverted-form lift →
+//   normalize → join hyphenated descriptors → lift parens → strip trailing
+//   purpose → split comment (parens + comma) → inverted-form lift →
 //   informal-or-quantity → unit match → container-size lift →
 //   descriptor/prep extraction
 
@@ -119,21 +119,34 @@ export function parse(input: unknown): ParsedIngredientV2 {
 
   // 2. structural pre-processing (must run before comma split)
   working = joinHyphenatedDescriptors(working)
-  const purposeSplit = stripTrailingPurpose(working)
-  working = purposeSplit.text
-  const purpose = purposeSplit.purpose
 
   // 3. comment = every parenthetical's content + text after the first comma.
   //    Only touch parens when a closing paren exists — an unbalanced "((((" is
   //    otherwise an O(n²) regex trap.
-  const parenContents: string[] = []
+  const rawParens: string[] = []
   let noParen = working
   if (working.includes('(') && working.includes(')')) {
     for (const m of working.matchAll(/\(([^)]*)\)/g)) {
       const c = m[1].trim()
-      if (c) parenContents.push(c)
+      if (c) rawParens.push(c)
     }
     noParen = working.replace(/\([^)]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim()
+  }
+
+  // 3a. trailing purpose phrase. Stripped after the parens come out, so
+  //     "salt to taste (optional)" still ends in the phrase, and also read from
+  //     inside a parenthetical, as in "salt (to taste)". The text outside the
+  //     parens wins when both carry one.
+  const purposeSplit = stripTrailingPurpose(noParen)
+  noParen = purposeSplit.text
+  let purpose = purposeSplit.purpose
+  const parenContents: string[] = []
+  for (const c of rawParens) {
+    // the leading space lets the phrase match when it is the whole content
+    const inner = stripTrailingPurpose(' ' + c)
+    if (inner.purpose) purpose ??= inner.purpose
+    const kept = inner.text.trim()
+    if (kept) parenContents.push(kept)
   }
 
   let head = noParen
