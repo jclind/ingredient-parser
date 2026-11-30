@@ -222,17 +222,28 @@ const DENSITY_MATCHERS: { re: RegExp; density: number }[] = DENSITIES.flatMap(
   .sort((a, b) => b.term.length - a.term.length)
   .map(({ term, density }) => ({ re: new RegExp(`\\b${escapeRegExp(term)}s?\\b`, 'g'), density }))
 
-export function lookupDensity(ingredientName: string): number | null {
-  const name = ingredientName.toLowerCase()
+// A trailing "with ..." or "in ..." names a flavoring or a packing liquid, not
+// the ingredient: "peanut butter with cinnamon" is peanut butter, "beans in
+// tomato sauce" are beans. The text before it is searched first.
+const QUALIFIER_RE = /\s(?:with|in)\s/
+
+function latestTerm(text: string): number | null {
   let best: { end: number; density: number } | null = null
   // Matchers run longest first, so a strict `>` keeps the longer term on a tie.
   for (const { re, density } of DENSITY_MATCHERS) {
-    for (const m of name.matchAll(re)) {
+    for (const m of text.matchAll(re)) {
       const end = (m.index ?? 0) + m[0].length
       if (!best || end > best.end) best = { end, density }
     }
   }
   return best ? best.density : null
+}
+
+export function lookupDensity(ingredientName: string): number | null {
+  const name = ingredientName.toLowerCase()
+  const cut = name.search(QUALIFIER_RE)
+  // The whole name is the fallback, so "tuna in oil" still finds oil.
+  return (cut > 0 ? latestTerm(name.slice(0, cut)) : null) ?? latestTerm(name)
 }
 
 /**

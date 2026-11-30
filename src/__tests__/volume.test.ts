@@ -54,6 +54,17 @@ describe('lookupDensity', () => {
     expect(lookupDensity('sugar snap peas')).toBe(0.57)
   })
 
+  // The head noun rule alone priced these by the flavoring, the last term in the name.
+  it('reads the name before a trailing "with" or "in" first', () => {
+    expect(lookupDensity('peanut butter with cinnamon')).toBe(lookupDensity('peanut butter'))
+    expect(lookupDensity('diced tomatoes with green peppers')).toBe(lookupDensity('diced tomatoes'))
+    expect(lookupDensity('beans in tomato sauce')).toBe(0.72)
+  })
+
+  it('falls back to the whole name when nothing before "with" or "in" has a density', () => {
+    expect(lookupDensity('tuna in oil')).toBe(lookupDensity('oil'))
+  })
+
   it('handles plurals', () => {
     expect(lookupDensity('rolled oats')).toBe(0.38)
     expect(lookupDensity('chopped carrots')).toBe(0.54)
