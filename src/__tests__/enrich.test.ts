@@ -105,6 +105,67 @@ describe('createProxyProvider', () => {
     await expect(provider(t).lookup('x')).rejects.toThrow(/Network error/)
   })
 
+  // A malformed or truncated body made json() reject with a SyntaxError, which
+  // escaped past callers that catch EnrichError.
+  it('throws EnrichError when the body is not readable JSON', async () => {
+    const t: Transport = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected end of JSON input')
+      },
+    })
+    const err = await provider(t).lookup('x').catch(e => e)
+    expect(err).toBeInstanceOf(EnrichError)
+    expect(err.status).toBe(200)
+    expect(err.message).toMatch(/Unexpected end of JSON input/)
+  })
+
+  it('throws EnrichError when the transport rejects with a non-Error', async () => {
+    const t: Transport = () => Promise.reject(null)
+    const err = await provider(t).lookup('x').catch(e => e)
+    expect(err).toBeInstanceOf(EnrichError)
+    expect(err.message).toMatch(/Network error/)
+  })
+
+  // A stalled proxy held the whole enrich call until the transport gave up,
+  // which an injected transport might never do.
+  it('rejects with EnrichError when a lookup passes its deadline', async () => {
+    let signal: AbortSignal | undefined
+    const t: Transport = (_url, init) => {
+      signal = init?.signal
+      return new Promise(() => {})
+    }
+    const err = await createProxyProvider({ transport: t, timeoutMs: 20 })
+      .lookup('x')
+      .catch(e => e)
+    expect(err).toBeInstanceOf(EnrichError)
+    expect(err.message).toMatch(/20 ms/)
+    // the default transport hands this signal to fetch, which cancels the request
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('counts a stalled body read against the deadline', async () => {
+    const t: Transport = async () => ({
+      ok: true,
+      status: 200,
+      json: () => new Promise(() => {}),
+    })
+    await expect(
+      createProxyProvider({ transport: t, timeoutMs: 20 }).lookup('x')
+    ).rejects.toThrow(EnrichError)
+  })
+
+  it('timeoutMs: 0 turns the deadline off', async () => {
+    const slow: Transport = () =>
+      new Promise(resolve => setTimeout(() => resolve(res(200, { data: neutral() })), 40))
+    const off = await createProxyProvider({ transport: slow, timeoutMs: 0 }).lookup('rice')
+    expect(off?.data.name).toBe('rice')
+    await expect(
+      createProxyProvider({ transport: slow, timeoutMs: 10 }).lookup('rice')
+    ).rejects.toThrow(EnrichError)
+  })
+
   it('resolves the image URL at the requested size', async () => {
     const p = createProxyProvider({
       imageSize: '500x500',
@@ -178,6 +239,31 @@ describe('createEnricher', () => {
     expect(data?.price).toBeNull()
   })
 
+  // parse() pulls "chopped" and "grated" out of the name, so the table's
+  // "chopped tomatoes" and "grated cheese" entries were never reached and both
+  // rows came back with no price.
+  it('puts a stripped preparation back for the density lookup', async () => {
+    const enrich = createEnricher({
+      transport: async () => res(200, { data: neutral({ name: 'tomatoes' }) }),
+    })
+    const tomatoes = await enrich(parse('1 cup chopped tomatoes'))
+    expect(tomatoes?.price).toMatchObject({ basis: 'gram', confidence: 'low' })
+    expect(tomatoes?.price?.grams).toBeCloseTo(236.588 * 1.0)
+
+    const cheese = await enrich(parse('1 cup grated cheese'))
+    expect(cheese?.price?.grams).toBeCloseTo(236.588 * 0.42)
+    const shredded = await enrich(parse('1 cup cheese, shredded'))
+    expect(shredded?.price?.grams).toBeCloseTo(236.588 * 0.42)
+  })
+
+  it('keeps the bare name when it already has a density', async () => {
+    const enrich = createEnricher({
+      transport: async () => res(200, { data: neutral({ name: 'carrots' }) }),
+    })
+    const data = await enrich(parse('1 cup carrots, chopped'))
+    expect(data?.price?.grams).toBeCloseTo(236.588 * 0.54)
+  })
+
   it('still prices a countable unit from the per-unit estimate', async () => {
     const enrich = createEnricher({
       transport: async () =>
@@ -211,6 +297,22 @@ describe('createEnricher', () => {
     expect(withCan?.price?.cents).toBe(withMass?.price?.cents)
   })
 
+  it('prices a "total" container measure once, not once per container', async () => {
+    const enrich = createEnricher({
+      transport: async () =>
+        res(200, {
+          data: neutral({
+            name: 'black beans',
+            estimatedPrices: { perGramCents: 0.15, perUnitCents: 0.15 },
+          }),
+        }),
+    })
+    const total = await enrich(parse('2 cans (30 oz total) black beans'))
+    const mass = await enrich(parse('30 oz black beans'))
+    expect(total?.price?.grams).toBeCloseTo(850.49, 1)
+    expect(total?.price?.cents).toBe(mass?.price?.cents)
+  })
+
   it('a container with no label size still declines rather than guessing', async () => {
     const enrich = createEnricher({
       transport: async () =>
@@ -238,6 +340,12 @@ describe('createEnricher', () => {
   it('prices an unmeasured seasoning free even when the lookup misses', async () => {
     const enrich = createEnricher({ transport: async () => res(404, {}) })
     const data = await enrich(parse('salt and pepper to taste'))
+    expect(data?.price).toMatchObject({ cents: 0, basis: 'free' })
+  })
+
+  it('prices "salt (to taste)" free, the same as "salt to taste"', async () => {
+    const enrich = createEnricher({ transport: async () => res(404, {}) })
+    const data = await enrich(parse('salt (to taste)'))
     expect(data?.price).toMatchObject({ cents: 0, basis: 'free' })
   })
 

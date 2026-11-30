@@ -90,7 +90,9 @@ interface ParsedIngredientV2 {
   an amount, and nobody sells "one can" as a priceable item. When a parenthetical
   carries a mass or volume it is recorded here so pricing can use the real
   measure. Read as the size of **one** container: `"2 cans (14.5 oz each)"` and
-  the far more common `"2 cans (14.5 oz)"` both mean 14.5 oz per can. The measure
+  the far more common `"2 cans (14.5 oz)"` both mean 14.5 oz per can.
+  `"2 cans (30 oz total)"` is divided by the count to 15 oz per can, and is
+  `null` when the count is missing or a range. The measure
   stays in `comment` as well, deliberately — `comment` is documented as the raw
   text, the legacy projection has no `containerSize` to fall back on, and a cook
   shopping for the recipe wants to see the can size.
@@ -98,9 +100,12 @@ interface ParsedIngredientV2 {
   away. It carries the one fact that separates "no amount exists" from "the
   author forgot one", which is exactly what pricing needs to decide between $0.00
   and "unknown". Spellings are folded onto one canonical form each (`to serve` →
-  `for serving`; `as required`/`as desired` → `as needed`).
+  `for serving`; `as required`/`as desired` → `as needed`). The phrase can end
+  the text outside the parens (`"salt to taste (optional)"`) or end a
+  parenthetical (`"salt (to taste)"`); outside wins when both carry one.
 - **comment** — everything after the first comma plus any parenthetical content,
-  joined and trimmed; `null` when absent. (The legacy projection maps this back
+  joined and trimmed; `null` when absent. A thousands separator (`"1,000 g"`)
+  is part of the number and doesn't count as that comma. (The legacy projection maps this back
   to `''` to preserve the v1 contract.)
 
 ### Inverted form
@@ -153,6 +158,11 @@ passthrough; a single optional `raw` escape hatch. The proxy is reached through
 an injectable `Transport` (fetch-compatible), so the flow is unit-tested with a
 fake — no live server needed. Spoonacular mapping is isolated in one file
 (`enrich/spoonacular.ts`) so swapping providers is local.
+
+**Lookup deadline.** Each lookup has a deadline (`timeoutMs`, default 10 s,
+request and body read together). Past it the lookup throws `EnrichError` and
+aborts the signal handed to the transport. With four name fallbacks the worst
+case is four deadlines in a row.
 
 **Name fallback chain.** The real proxy is an exact-match cache, so a richer
 parsed name ("boneless chicken breast") misses while the base noun
@@ -282,7 +292,9 @@ Surfaced by code review; documented rather than fixed because they are rare,
 malformed, or the safe fix is non-obvious. None throw; all degrade predictably.
 
 - **Descending ranges** (`"5-2 cups"`) are accepted as-is (`min:5, max:2`); no
-  validation/swap. Real recipe ranges are ascending.
+  validation/swap. Real recipe ranges are ascending. The one descending shape
+  recipes do write, a whole number then a proper fraction (`"1-1/2 cups"`), is
+  read as a mixed number (1.5), not a range.
 - **Negative quantities** (`"-2 cups"`) → `value: null`, and `-2` stays in the
   name. Negatives aren't meaningful for ingredients.
 - **Scientific notation** (`"1e3 cups"`) parses the leading `1`, not `1000`;

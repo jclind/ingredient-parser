@@ -43,6 +43,28 @@ describe('lookupDensity', () => {
     expect(lookupDensity('buttermilk')).toBe(1.03)
   })
 
+  // Longest term alone let a modifier beat the head noun: "almond" (6) beat
+  // "milk" (4) and priced almond milk at the nut density.
+  it('takes the term that ends the name, the head noun, over a longer modifier', () => {
+    expect(lookupDensity('almond milk')).toBe(1.03)
+    expect(lookupDensity('onion salt')).toBe(1.2)
+    expect(lookupDensity('peanut oil')).toBe(0.92)
+    expect(lookupDensity('corn oil')).toBe(0.92)
+    expect(lookupDensity('almond flour')).toBe(0.53)
+    expect(lookupDensity('sugar snap peas')).toBe(0.57)
+  })
+
+  // The head noun rule alone priced these by the flavoring, the last term in the name.
+  it('reads the name before a trailing "with" or "in" first', () => {
+    expect(lookupDensity('peanut butter with cinnamon')).toBe(lookupDensity('peanut butter'))
+    expect(lookupDensity('diced tomatoes with green peppers')).toBe(lookupDensity('diced tomatoes'))
+    expect(lookupDensity('beans in tomato sauce')).toBe(0.72)
+  })
+
+  it('falls back to the whole name when nothing before "with" or "in" has a density', () => {
+    expect(lookupDensity('tuna in oil')).toBe(lookupDensity('oil'))
+  })
+
   it('handles plurals', () => {
     expect(lookupDensity('rolled oats')).toBe(0.38)
     expect(lookupDensity('chopped carrots')).toBe(0.54)

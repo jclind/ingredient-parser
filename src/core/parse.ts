@@ -2,13 +2,13 @@
 // consecutive-T hack, no Italian "q.b." leakage.
 //
 // Pipeline (one path — informal units flow through the same cleanup stages):
-//   normalize → join hyphenated descriptors → strip trailing purpose →
-//   split comment (parens + comma) → inverted-form lift →
+//   normalize → join hyphenated descriptors → lift parens → strip trailing
+//   purpose → split comment (parens + comma) → inverted-form lift →
 //   informal-or-quantity → unit match → container-size lift →
 //   descriptor/prep extraction
 
 import { convertFractions } from './fractions.js'
-import { parseQuantity } from './quantity.js'
+import { firstSplitComma, parseQuantity } from './quantity.js'
 import {
   CONTAINER_UNITS,
   matchLeadingUnit,
@@ -22,6 +22,7 @@ import {
   stripTrailingPurpose,
   preparationFromComment,
   dedupe,
+  SIZE_WORDS,
 } from './descriptors.js'
 import type { ParsedIngredientV2 } from './types.js'
 
@@ -48,9 +49,10 @@ function toUnit(def: UnitDef | null | undefined) {
   }
 }
 
-// Words allowed to trail a container measure inside a parenthetical. "each" and
-// "total" are how authors write the multiplier. Anything else means the
-// parenthetical is prose, not a measure, so it is ignored.
+// Words allowed to trail a container measure inside a parenthetical. "each"
+// and "total" are how authors write the multiplier: "each" is per container,
+// "total" covers all of them. Anything else means the parenthetical is prose,
+// not a measure, so it is ignored.
 const MEASURE_TRAILERS = new Set(['', 'each', 'total'])
 
 const CONTAINER_DEFS = UNITS.filter(u => CONTAINER_UNITS.has(u.name))
@@ -66,7 +68,7 @@ const CONTAINER_DEFS = UNITS.filter(u => CONTAINER_UNITS.has(u.name))
  */
 function parseContainerMeasure(
   text: string
-): { value: number; def: UnitDef; container: UnitDef | null } | null {
+): { value: number; def: UnitDef; container: UnitDef | null; total: boolean } | null {
   const q = parseQuantity(text)
   if (q.value === null || !Number.isFinite(q.value) || q.value <= 0) return null
   const m = matchLeadingUnit(q.rest)
@@ -75,16 +77,36 @@ function parseContainerMeasure(
 
   const trailer = m.rest.trim()
   if (MEASURE_TRAILERS.has(trailer)) {
-    return { value: q.value, def: m.def, container: null }
+    return { value: q.value, def: m.def, container: null, total: trailer === 'total' }
   }
   const container = CONTAINER_DEFS.find(
     u => u.name === trailer || u.plural === trailer
   )
-  return container ? { value: q.value, def: m.def, container } : null
+  return container ? { value: q.value, def: m.def, container, total: false } : null
 }
 
-const QTY_ONE = { value: 1, min: 1, max: 1, isRange: false, isApproximate: false }
-const QTY_NONE = { value: null, min: null, max: null, isRange: false, isApproximate: false }
+const SIZE_PREFIX_RE = new RegExp(`^(${SIZE_WORDS.join('|')})\\s+`)
+
+/**
+ * Match a unit at the start of `text`, also past one size word: "large can",
+ * "small cloves". The size word is skipped only when a unit follows it, so
+ * "large eggs" still reaches the name and its descriptor list.
+ */
+function matchUnitAfterSize(
+  text: string
+): { def: UnitDef; rest: string; size: string | null } | null {
+  const direct = matchLeadingUnit(text)
+  if (direct) return { ...direct, size: null }
+  const size = text.match(SIZE_PREFIX_RE)
+  if (!size) return null
+  const m = matchLeadingUnit(text.slice(size[0].length))
+  return m ? { ...m, size: size[1] } : null
+}
+
+// Factories, not shared constants: a caller that scales one result in place
+// must not change the quantity of every later parse.
+const qtyOne = () => ({ value: 1, min: 1, max: 1, isRange: false, isApproximate: false })
+const qtyNone = () => ({ value: null, min: null, max: null, isRange: false, isApproximate: false })
 
 export function parse(input: unknown): ParsedIngredientV2 {
   if (typeof input !== 'string') {
@@ -97,26 +119,40 @@ export function parse(input: unknown): ParsedIngredientV2 {
 
   // 2. structural pre-processing (must run before comma split)
   working = joinHyphenatedDescriptors(working)
-  const purposeSplit = stripTrailingPurpose(working)
-  working = purposeSplit.text
-  const purpose = purposeSplit.purpose
 
   // 3. comment = every parenthetical's content + text after the first comma.
   //    Only touch parens when a closing paren exists — an unbalanced "((((" is
   //    otherwise an O(n²) regex trap.
-  const parenContents: string[] = []
+  const rawParens: string[] = []
   let noParen = working
   if (working.includes('(') && working.includes(')')) {
     for (const m of working.matchAll(/\(([^)]*)\)/g)) {
       const c = m[1].trim()
-      if (c) parenContents.push(c)
+      if (c) rawParens.push(c)
     }
     noParen = working.replace(/\([^)]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim()
   }
 
+  // 3a. trailing purpose phrase. Stripped after the parens come out, so
+  //     "salt to taste (optional)" still ends in the phrase, and also read from
+  //     inside a parenthetical, as in "salt (to taste)". The text outside the
+  //     parens wins when both carry one.
+  const purposeSplit = stripTrailingPurpose(noParen)
+  noParen = purposeSplit.text
+  let purpose = purposeSplit.purpose
+  const parenContents: string[] = []
+  for (const c of rawParens) {
+    // the leading space lets the phrase match when it is the whole content
+    const inner = stripTrailingPurpose(' ' + c)
+    if (inner.purpose) purpose ??= inner.purpose
+    const kept = inner.text.trim()
+    if (kept) parenContents.push(kept)
+  }
+
   let head = noParen
   const commentParts: string[] = []
-  const commaIdx = noParen.indexOf(',')
+  // a comma inside "1,000" is part of the number, not the start of a comment
+  const commaIdx = firstSplitComma(noParen)
   if (commaIdx !== -1) {
     head = noParen.slice(0, commaIdx).trim()
     const after = noParen.slice(commaIdx + 1).replace(/^[,\s]+/, '').trim()
@@ -135,27 +171,29 @@ export function parse(input: unknown): ParsedIngredientV2 {
 
   // 5. informal unit ("a pinch of salt", "handful spinach") OR quantity+unit.
   //    Both branches converge on the same `nameText` for descriptor extraction.
-  let quantity: ParsedIngredientV2['quantity'] = QTY_NONE
+  let quantity: ParsedIngredientV2['quantity'] = qtyNone()
   let unitDef: UnitDef | null = null
   let nameText: string
+  // a size word read off the front of the unit ("1 large can")
+  const unitSize: string[] = []
 
   const informal = head.match(INFORMAL_RE)
   if (informal) {
-    quantity = QTY_ONE
+    quantity = qtyOne()
     unitDef = INFORMAL_DEFS.find(u => u.name === informal[1].toLowerCase()) ?? null
     nameText = informal[2].trim()
   } else {
     const q = parseQuantity(head)
     let { value, min, max } = q
     let rest = q.rest
-    let unitMatch = matchLeadingUnit(rest)
+    let unitMatch = matchUnitAfterSize(rest)
     // leading indefinite article before a unit ("a cup of sugar",
     // "a tablespoon of oil") → treat as quantity 1, like "a pinch".
     if (!unitMatch && value === null) {
       const article = rest.match(/^(an?)\s+/i)
       if (article) {
         const afterArticle = rest.slice(article[0].length)
-        const m = matchLeadingUnit(afterArticle)
+        const m = matchUnitAfterSize(afterArticle)
         if (m) {
           value = min = max = 1
           rest = afterArticle
@@ -165,6 +203,7 @@ export function parse(input: unknown): ParsedIngredientV2 {
     }
     quantity = { value, min, max, isRange: q.isRange, isApproximate: q.isApproximate }
     unitDef = unitMatch ? unitMatch.def : null
+    if (unitMatch?.size) unitSize.push(unitMatch.size)
     // drop a connective "of" left after a real unit ("liter of milk" → "milk")
     nameText = (unitMatch ? unitMatch.rest : rest).replace(/^of\s+/i, '')
   }
@@ -175,7 +214,9 @@ export function parse(input: unknown): ParsedIngredientV2 {
   //     ingredient can't be priced at all. The parenthetical is read as the
   //     size of ONE container. "2 cans (14.5 oz each)" and the far more common
   //     "2 cans (14.5 oz)" both mean 14.5 oz per can, so consumers multiply by
-  //     `quantity`. Only the first parseable parenthetical is taken.
+  //     `quantity`. "2 cans (30 oz total)" is divided back to 15 oz per can, and
+  //     declined when the count is missing or a range, since there is nothing
+  //     to divide by. Only the first parseable parenthetical is taken.
   //
   //     The measure stays in `comment` as well. `comment` is documented as the
   //     raw text, v1 consumers read it to show the can size on the page, and a
@@ -189,11 +230,17 @@ export function parse(input: unknown): ParsedIngredientV2 {
       if (!measure) continue
       // Only adopt a container from inside the parens when the head supplied
       // no unit. "2 cups (500 ml) milk" already has a real unit and must keep it.
+      let perContainer = measure.value
+      if (measure.total) {
+        const count = quantity.value
+        if (quantity.isRange || count === null || !(count > 0)) continue
+        perContainer = measure.value / count
+      }
       if (!unitIsContainer) {
         if (!measure.container) continue
         unitDef = measure.container
       }
-      containerSize = { value: measure.value, unit: toUnit(measure.def)! }
+      containerSize = { value: perContainer, unit: toUnit(measure.def)! }
       break
     }
   }
@@ -215,7 +262,7 @@ export function parse(input: unknown): ParsedIngredientV2 {
     unit: toUnit(unitDef),
     ingredient: {
       name: split.name,
-      descriptors: dedupe(split.descriptors),
+      descriptors: dedupe([...unitSize, ...split.descriptors]),
       preparation,
     },
     containerSize,

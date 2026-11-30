@@ -32,6 +32,31 @@ describe('parse — v2 rich output', () => {
     it('mixed number', () => {
       expect(parse('1 1/2 cups broth').quantity.value).toBe(1.5)
     })
+
+    // "1-1/2" is a common spelling of one and a half. It used to parse as a
+    // descending range from 1 to 0.5, and enrichment priced one cup.
+    it('hyphenated mixed number', () => {
+      const r = parse('1-1/2 cups flour')
+      expect(r.quantity).toMatchObject({ value: 1.5, min: 1.5, max: 1.5, isRange: false })
+      expect(r.unit?.name).toBe('cup')
+      expect(r.ingredient.name).toBe('flour')
+      expect(parse('2-3/4 cups milk').quantity.value).toBe(2.75)
+    })
+
+    it('a range can end on a hyphenated mixed number', () => {
+      expect(parse('1-1-1/2 cups flour').quantity).toMatchObject({
+        min: 1,
+        max: 1.5,
+        isRange: true,
+      })
+    })
+
+    it('still reads fraction-to-fraction and whole-to-whole ranges', () => {
+      expect(parse('1/2-3/4 cup sugar').quantity).toMatchObject({ min: 0.5, max: 0.75, isRange: true })
+      expect(parse('1-2 cups pasta').quantity).toMatchObject({ min: 1, max: 2, isRange: true })
+      // an improper fraction is not the tail of a mixed number
+      expect(parse('1-3/2 cups milk').quantity).toMatchObject({ min: 1, max: 1.5, isRange: true })
+    })
   })
 
   describe('unit object', () => {
@@ -68,6 +93,23 @@ describe('parse — v2 rich output', () => {
       expect(r.ingredient.name).toBe('eggs')
       expect(r.ingredient.descriptors).toContain('large')
       expect(r.unit).toBeNull()
+    })
+
+    it('keeps the unit when a size word comes before it', () => {
+      const r = parse('2 large cloves garlic')
+      expect(r.quantity.value).toBe(2)
+      expect(r.unit?.name).toBe('clove')
+      expect(r.ingredient.name).toBe('garlic')
+      expect(r.ingredient.descriptors).toEqual(['large'])
+      expect(parse('a small can of tomatoes').unit?.name).toBe('can')
+      expect(parse('a small can of tomatoes').ingredient.name).toBe('tomatoes')
+    })
+
+    it('leaves a size word alone when no unit follows it', () => {
+      const r = parse('1 large onion')
+      expect(r.unit).toBeNull()
+      expect(r.ingredient.name).toBe('onion')
+      expect(r.ingredient.descriptors).toEqual(['large'])
     })
 
     it('keeps quality descriptor', () => {
@@ -239,6 +281,39 @@ describe('parse — v2 rich output', () => {
       expect(() => parse(42)).toThrow(TypeError)
     })
 
+    // Informal parses all handed back one shared quantity object, so scaling
+    // one result changed the quantity of every later informal parse.
+    it('gives each informal parse its own quantity object', () => {
+      const a = parse('a pinch of salt')
+      a.quantity.value = 99
+      const b = parse('a handful of raisins')
+      expect(b.quantity).toEqual({ value: 1, min: 1, max: 1, isRange: false, isApproximate: false })
+      expect(b.quantity).not.toBe(a.quantity)
+    })
+
+    // The first-comma split cut "1,000 g flour" into quantity 1, an empty name,
+    // and comment "000 g flour", so enrichment never looked flour up.
+    it('reads a thousands separator as part of the number', () => {
+      const r = parse('1,000 g flour')
+      expect(r.quantity).toMatchObject({ value: 1000, min: 1000, max: 1000 })
+      expect(r.unit?.name).toBe('gram')
+      expect(r.ingredient.name).toBe('flour')
+      expect(r.comment).toBeNull()
+    })
+
+    it('still splits the comment at the first real comma', () => {
+      const r = parse('about 1,500 g sugar, sifted')
+      expect(r.quantity).toMatchObject({ value: 1500, isApproximate: true })
+      expect(r.ingredient.name).toBe('sugar')
+      expect(r.comment).toBe('sifted')
+      expect(parse('1,000-1,500 ml water').quantity).toMatchObject({ min: 1000, max: 1500, isRange: true })
+      expect(parse('2 eggs, 100 g sugar').ingredient.name).toBe('eggs')
+    })
+
+    it('reads a thousands separator in a container measure', () => {
+      expect(parse('1 bottle (1,000 ml) broth').containerSize?.value).toBe(1000)
+    })
+
     it('does not throw on empty / gibberish', () => {
       expect(() => parse('')).not.toThrow()
       expect(() => parse('!!! $$$')).not.toThrow()
@@ -283,6 +358,21 @@ describe('parse — v2 rich output', () => {
       expect(r.containerSize?.value).toBe(14.5)
     })
 
+    // "total" used to be read like "each", so 2 cans (30 oz total) priced 60 oz.
+    it('divides a "total" measure by the container count', () => {
+      const r = parse('2 cans (30 oz total) black beans')
+      expect(r.quantity.value).toBe(2)
+      expect(r.containerSize?.value).toBe(15)
+      expect(r.containerSize?.unit.name).toBe('ounce')
+      expect(parse('1 can (15 oz total) black beans').containerSize?.value).toBe(15)
+    })
+
+    it('declines a "total" measure when the count is not a single number', () => {
+      expect(parse('2-3 cans (30 oz total) black beans').containerSize).toBeNull()
+      expect(parse('cans (30 oz total) black beans').containerSize).toBeNull()
+      expect(parse('0 cans (30 oz total) black beans').containerSize).toBeNull()
+    })
+
     it('reads a bare plural the same way ("2 cans (14.5 oz)")', () => {
       const r = parse('2 cans (14.5 oz) diced tomatoes')
       expect(r.containerSize?.value).toBe(14.5)
@@ -308,6 +398,19 @@ describe('parse — v2 rich output', () => {
         // the enricher looks up
         expect(r.ingredient.name).toBe('salsa')
       }
+    })
+
+    // The size word sat between the number and the unit, so the unit match
+    // failed and "can black beans" became the name, with the label lost.
+    it('reads a container after a size word ("1 large can (15 oz)")', () => {
+      const r = parse('1 large can (15 oz) black beans')
+      expect(r.unit?.name).toBe('can')
+      expect(r.containerSize).toEqual({
+        value: 15,
+        unit: expect.objectContaining({ name: 'ounce' }),
+      })
+      expect(r.ingredient.name).toBe('black beans')
+      expect(r.ingredient.descriptors).toContain('large')
     })
 
     it('is null when the unit is not a container', () => {
@@ -380,6 +483,33 @@ describe('parse — v2 rich output', () => {
       expect(r.purpose).toBe('to taste')
       expect(r.quantity.value).toBe(1)
       expect(r.unit?.name).toBe('teaspoon')
+    })
+
+    // The strip only looked at the end of the raw text, so a closing paren hid
+    // the phrase, and a trailing parenthetical hid the phrase before it.
+    it('reads the phrase from inside a parenthetical', () => {
+      const r = parse('salt (to taste)')
+      expect(r.purpose).toBe('to taste')
+      expect(r.ingredient.name).toBe('salt')
+      expect(r.comment).toBeNull()
+      const q = parse('1 tsp salt (or to taste)')
+      expect(q.purpose).toBe('to taste')
+      expect(q.quantity.value).toBe(1)
+      expect(q.comment).toBeNull()
+    })
+
+    it('keeps the rest of a parenthetical that ends in the phrase', () => {
+      const r = parse('black pepper (optional, as needed)')
+      expect(r.purpose).toBe('as needed')
+      expect(r.ingredient.name).toBe('black pepper')
+      expect(r.comment).toBe('optional')
+    })
+
+    it('strips the phrase when a parenthetical follows it', () => {
+      const r = parse('salt to taste (optional)')
+      expect(r.purpose).toBe('to taste')
+      expect(r.ingredient.name).toBe('salt')
+      expect(r.comment).toBe('optional')
     })
 
     it('is null when no phrase is present', () => {

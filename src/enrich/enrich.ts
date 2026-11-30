@@ -7,7 +7,7 @@
 
 import type { ParsedIngredientV2 } from '../core/types.js'
 import { calculatePrice, type ToGrams } from './price.js'
-import { makeDensityToGrams } from './volume.js'
+import { lookupDensity, makeDensityToGrams } from './volume.js'
 import { buildImageUrl } from './spoonacular.js'
 import { freePrice, isFreeIngredient, isNegligibleAmount } from './free.js'
 import type {
@@ -25,7 +25,15 @@ export interface TransportResponse {
   status: number
   json(): Promise<unknown>
 }
-export type Transport = (url: string) => Promise<TransportResponse>
+/**
+ * A fetch-compatible transport. `init.signal` aborts when a lookup passes its
+ * deadline; a transport that ignores it still gets rejected on time, it just
+ * can't cancel the request underneath.
+ */
+export type Transport = (
+  url: string,
+  init?: { signal?: AbortSignal }
+) => Promise<TransportResponse>
 
 /** Raised for transport/proxy failures (distinct from a clean "not found"). */
 export class EnrichError extends Error {
@@ -41,6 +49,12 @@ export interface EnricherOptions {
   imageSize?: ImageSize
   includeNutrition?: boolean
   includeRaw?: boolean
+  /**
+   * Deadline for one proxy lookup, request and body read together, in
+   * milliseconds. Each name fallback is its own lookup with its own deadline.
+   * Default: 10000. Set 0 to wait as long as the transport does.
+   */
+  timeoutMs?: number
   /** override the unit→grams converter (defaults to mass-only) */
   toGrams?: ToGrams
   /**
@@ -55,6 +69,8 @@ export interface EnricherOptions {
 // Cap the fallback attempts so a pathologically long name can't fan out into
 // many sequential lookups. Real ingredient names are ≤4 words.
 const MAX_NAME_CANDIDATES = 4
+
+const DEFAULT_TIMEOUT_MS = 10_000
 
 /**
  * Lookup candidates from most- to least-specific: the full name, then the same
@@ -71,8 +87,12 @@ export function nameCandidates(name: string): string[] {
   return out
 }
 
-const defaultTransport: Transport = (url: string) =>
-  (globalThis as unknown as { fetch: Transport }).fetch(url)
+// A transport can reject with anything, including null.
+const errorMessage = (err: unknown): string =>
+  err instanceof Error ? err.message : String(err)
+
+const defaultTransport: Transport = (url, init) =>
+  (globalThis as unknown as { fetch: Transport }).fetch(url, init)
 
 /**
  * Proxy-backed provider. Calls the server's `/v2/ingredient/:name` route, which
@@ -83,38 +103,83 @@ const defaultTransport: Transport = (url: string) =>
 export function createProxyProvider(opts: EnricherOptions = {}): IngredientProvider {
   const serverUrl = (opts.serverUrl ?? DEFAULT_SERVER_URL).replace(/\/$/, '')
   const transport = opts.transport ?? defaultTransport
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
+
+  const request = async (url: string, signal?: AbortSignal) => {
+    let res: TransportResponse
+    try {
+      res = await transport(url, { signal })
+    } catch (err) {
+      throw new EnrichError(
+        `Network error contacting ingredient proxy: ${errorMessage(err)}`
+      )
+    }
+    if (res.status === 404) return null
+    if (!res.ok) throw new EnrichError('Ingredient proxy request failed', res.status)
+
+    // A malformed or cut-off body rejects here. Callers catch EnrichError,
+    // so the SyntaxError must not escape as itself.
+    let body: { data?: NeutralIngredient | null } | null
+    try {
+      body = (await res.json()) as { data?: NeutralIngredient | null } | null
+    } catch (err) {
+      throw new EnrichError(
+        `Unreadable response from ingredient proxy: ${errorMessage(err)}`,
+        res.status
+      )
+    }
+    const n = body?.data
+    if (!n || !n.name) return null
+
+    return {
+      data: {
+        name: n.name,
+        category: n.category ?? null,
+        image: buildImageUrl(n.imageFilename ?? null, opts.imageSize),
+        possibleUnits: Array.isArray(n.possibleUnits) ? n.possibleUnits : [],
+        nutrition: opts.includeNutrition ? (n.nutrition ?? null) : null,
+        ...(opts.includeRaw ? { raw: n } : {}),
+      },
+      estimatedPrices: n.estimatedPrices ?? {},
+    }
+  }
 
   return {
     async lookup(name) {
       const url = `${serverUrl}/v2/ingredient/${encodeURIComponent(name)}`
-      let res: TransportResponse
+      if (!(timeoutMs > 0) || !Number.isFinite(timeoutMs)) return request(url)
+
+      // The race rejects on time even if the transport ignores the signal.
+      const controller = typeof AbortController === 'function' ? new AbortController() : null
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller?.abort()
+          reject(new EnrichError(`Ingredient proxy did not answer within ${timeoutMs} ms`))
+        }, timeoutMs)
+      })
       try {
-        res = await transport(url)
-      } catch (err) {
-        throw new EnrichError(
-          `Network error contacting ingredient proxy: ${(err as Error).message}`
-        )
-      }
-      if (res.status === 404) return null
-      if (!res.ok) throw new EnrichError('Ingredient proxy request failed', res.status)
-
-      const body = (await res.json()) as { data?: NeutralIngredient | null } | null
-      const n = body?.data
-      if (!n || !n.name) return null
-
-      return {
-        data: {
-          name: n.name,
-          category: n.category ?? null,
-          image: buildImageUrl(n.imageFilename ?? null, opts.imageSize),
-          possibleUnits: Array.isArray(n.possibleUnits) ? n.possibleUnits : [],
-          nutrition: opts.includeNutrition ? (n.nutrition ?? null) : null,
-          ...(opts.includeRaw ? { raw: n } : {}),
-        },
-        estimatedPrices: n.estimatedPrices ?? {},
+        return await Promise.race([request(url, controller?.signal), deadline])
+      } finally {
+        clearTimeout(timer)
       }
     },
   }
+}
+
+/**
+ * The name to look a density up by. parse() strips "chopped" and "grated"
+ * from the name, while the table has entries like "chopped tomatoes" and
+ * "grated cheese", so when the bare name has no density each preparation
+ * word is tried in front of it. The bare name wins when it has one.
+ */
+function densityName(name: string, preparation: string[]): string {
+  if (lookupDensity(name) !== null) return name
+  for (const prep of preparation) {
+    const withPrep = `${prep} ${name}`
+    if (lookupDensity(withPrep) !== null) return withPrep
+  }
+  return name
 }
 
 /**
@@ -166,7 +231,8 @@ export function createEnricher(
 
     // Default to a density-aware converter bound to this ingredient, so volume
     // units (cup of flour) get an estimated gram price; opt out via opts.toGrams.
-    const toGrams: ToGrams = opts.toGrams ?? makeDensityToGrams(name)
+    const toGrams: ToGrams =
+      opts.toGrams ?? makeDensityToGrams(densityName(name, parsed.ingredient.preparation ?? []))
     const price = calculatePrice(
       parsed.quantity.value,
       parsed.unit,

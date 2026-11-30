@@ -30,10 +30,10 @@ export function volumeToMl(quantity: number, unitName: string): number | null {
 }
 
 // Approximate densities (g/ml) for common cooking ingredients, grouped by aisle
-// for readability. Order here does NOT decide precedence: matching is
-// longest-term-first (see DENSITY_MATCHERS), so a specific entry beats a broader
-// one wherever either sits in this list. Add entries in whichever group reads
-// best.
+// for readability. Order here does NOT decide precedence: the term that ends
+// latest in the name wins, then the longest (see DENSITY_MATCHERS), so a
+// specific entry beats a broader one wherever either sits in this list. Add
+// entries in whichever group reads best.
 //
 // Only add a density you'd defend. Anything absent declines to a null price,
 // which the caller renders as "no price" rather than a wrong one, so an honest
@@ -211,21 +211,39 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // match inside "boiling", and `\bwaters?\b` doesn't match inside "watermelon".
 // The optional trailing `s` keeps plurals working ("rolled oats", "carrots").
 //
-// **Longest term wins**, so "peanut butter" (13) beats "butter" (6) and "cream
-// cheese" beats "cream" without anyone having to maintain list order by hand.
-// This mirrors the longest-alias-first rule the unit registry already uses.
+// **The head noun wins.** English names put the substance last ("almond milk"
+// is milk, "onion salt" is salt), so the term whose match ends latest in the
+// name is taken. Longest term breaks a tie, so "peanut butter" (13) beats
+// "butter" (6), which ends in the same place, and "cream cheese" beats
+// "cream". Nobody has to maintain list order by hand.
 const DENSITY_MATCHERS: { re: RegExp; density: number }[] = DENSITIES.flatMap(
   ({ match, density }) => match.map(term => ({ term, density }))
 )
   .sort((a, b) => b.term.length - a.term.length)
-  .map(({ term, density }) => ({ re: new RegExp(`\\b${escapeRegExp(term)}s?\\b`), density }))
+  .map(({ term, density }) => ({ re: new RegExp(`\\b${escapeRegExp(term)}s?\\b`, 'g'), density }))
+
+// A trailing "with ..." or "in ..." names a flavoring or a packing liquid, not
+// the ingredient: "peanut butter with cinnamon" is peanut butter, "beans in
+// tomato sauce" are beans. The text before it is searched first.
+const QUALIFIER_RE = /\s(?:with|in)\s/
+
+function latestTerm(text: string): number | null {
+  let best: { end: number; density: number } | null = null
+  // Matchers run longest first, so a strict `>` keeps the longer term on a tie.
+  for (const { re, density } of DENSITY_MATCHERS) {
+    for (const m of text.matchAll(re)) {
+      const end = (m.index ?? 0) + m[0].length
+      if (!best || end > best.end) best = { end, density }
+    }
+  }
+  return best ? best.density : null
+}
 
 export function lookupDensity(ingredientName: string): number | null {
   const name = ingredientName.toLowerCase()
-  for (const { re, density } of DENSITY_MATCHERS) {
-    if (re.test(name)) return density
-  }
-  return null
+  const cut = name.search(QUALIFIER_RE)
+  // The whole name is the fallback, so "tuna in oil" still finds oil.
+  return (cut > 0 ? latestTerm(name.slice(0, cut)) : null) ?? latestTerm(name)
 }
 
 /**
