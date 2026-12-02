@@ -101,6 +101,18 @@ Exported utilities; `UNITS` is the full unit registry, `CONTAINER_UNITS` the sub
 }
 ```
 
+## What's new in 2.4
+
+**Proxy lookups have a deadline.** A lookup that gets no answer within 10 seconds now throws `EnrichError`. Before, it waited as long as the transport did. Each name fallback gets its own 10 seconds. Set `timeoutMs` to change the limit, or `0` to wait as before. A custom `transport` now receives `{ signal }` as a second argument and can pass it to `fetch` to cancel the request.
+
+**Quantities.** `1,000 g water` reads as 1000 grams, where 2.3 read a quantity of 1 and lost the name. `1-1/2 cups` reads as 1.5, where 2.3 read a range. `2 cans (30 oz total)` is 15 oz a can. A unit after a size word counts, so `1 large can coconut milk` is one can of coconut milk.
+
+**`purpose` inside parentheses.** `1 avocado (for topping)` sets `purpose`, and `comment` stays `null`.
+
+**Densities follow the head noun.** `almond milk` weighs as milk (1.03 g/ml, was 0.5), `butter beans` as beans (0.72, was 0.911), and `sugar snap peas` as peas (0.57, was 0.85). The name before a trailing "with" or "in" wins, so `beans in tomato sauce` weighs as beans. A price estimated from a volume moves with its density.
+
+Code that compiles against 2.3 compiles against 2.4. `timeoutMs` is optional and the exports are the same. Results for inputs like the ones above differ from 2.3.
+
 ## What's new in 2.2
 
 Four pricing gaps, all found in one pass over a real recipe. Each was a row reading "needs price" (or a wrong number) where an honest one was available.
