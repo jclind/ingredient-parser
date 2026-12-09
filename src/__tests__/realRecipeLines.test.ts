@@ -645,6 +645,10 @@ describe('real recipe line fixes', () => {
       ['320 grams / 2 1/2 cups plus 1 tablespoon flour', 320, 'gram', 'flour', null],
       ['1 cup / 240 ml plus 1 tablespoon milk', 1.0625, 'cup', 'milk', null],
       ['1 loaf crusty, peasant-style bread', 1, 'loaf', 'crusty peasant-style bread', null],
+      ['1 cup flour plus 2 tablespoons plus 1 teaspoon', 1 + 7 / 48, 'cup', 'flour', null],
+      ['1 cup milk plus cream plus 2 tablespoons', 1.125, 'cup', 'milk plus cream', null],
+      ['1 1/2-pound ground beef', 1.5, 'pound', 'ground beef', null],
+      ['1 1/2-cup milk', 1.5, 'cup', 'milk', null],
       ['4 rib or loin chops', 4, null, 'rib or loin chops', null],
       ['4 bulb onions', 4, null, 'bulb onions', null],
       ['12 drop biscuits', 12, null, 'drop biscuits', null],
@@ -652,10 +656,15 @@ describe('real recipe line fixes', () => {
     ]
     it.each(cases)('%s', (line, quantity, unit, name, size) => {
       const r = parse(line)
-      expect(r.quantity.value).toBe(quantity)
+      if (quantity === null) expect(r.quantity.value).toBeNull()
+      else expect(r.quantity.value).toBeCloseTo(quantity)
       expect(r.unit?.name ?? null).toBe(unit)
       expect(r.ingredient.name).toBe(name)
       expect(r.containerSize?.value ?? null).toBe(size)
+    })
+
+    it('keeps "about" from an added amount', () => {
+      expect(parse('1 cup plus about 2 tablespoons flour').quantity.isApproximate).toBe(true)
     })
 
     it('reads a range of weights as a range', () => {

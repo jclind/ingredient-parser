@@ -75,6 +75,7 @@ export function addAmounts(
       min: quantity.min + addMin,
       max: quantity.max + addMax,
       isRange: quantity.isRange || isRange,
+      isApproximate: quantity.isApproximate || added.quantity.isApproximate,
     }
     rest = added.rest
   }
@@ -239,7 +240,10 @@ export function readSizedHead(head: string): SizedHead | null {
     if (plural && high > 1 && high >= low) {
       return withSize(makeQuantity(low, high, isApprox), fraction)
     }
-    if (!plural && high === 1 && low === 1) {
+    // A weight is left to the rules below: "1 1/2-pound ground beef" is 1 1/2 pounds.
+    const noun = matchLeadingUnit(fraction.rest)
+    const isWeight = fraction.def && !(noun && CONTAINER_UNITS.has(noun.def.name))
+    if (!plural && high === 1 && low === 1 && !isWeight) {
       const raw = `${counted[0].trim()} ${fraction.raw}`
       const one = withSize(makeQuantity(1, 1, isApprox), { ...fraction, raw })
       return { ...one, containerSize: null }

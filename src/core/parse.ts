@@ -258,13 +258,12 @@ function parseHead(rawHead: string): HeadParseResult {
   // 5b. the same two at the end of the name: "1 cup milk plus 2 tablespoons",
   //     "3 cups flour/450 grams".
   if (unitDef) {
-    const lower = nameText.toLowerCase()
-    const plusAt = Math.max(lower.lastIndexOf(' plus '), lower.lastIndexOf(' + '))
-    if (plusAt > 0) {
-      const added = addAmounts(quantity, unitDef, nameText.slice(plusAt + 1))
+    for (const m of nameText.matchAll(/ (?:plus|\+)(?= )/gi)) {
+      const added = addAmounts(quantity, unitDef, nameText.slice(m.index + 1))
       if (added.rest === '') {
         quantity = added.quantity
-        nameText = nameText.slice(0, plusAt).trim()
+        nameText = nameText.slice(0, m.index).trim()
+        break
       }
     }
     const slashAt = Math.max(nameText.lastIndexOf('/'), nameText.lastIndexOf('|'))
