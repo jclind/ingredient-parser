@@ -71,7 +71,16 @@ interface ParsedIngredientV2 {
   this to `0` the way v1 did). `0` means a literal `0` (or `1/0`, which is treated
   as `0` rather than `Infinity`).
 - **quantity.min/max** — always populated when `value` is non-null; equal to
-  `value` for a scalar, distinct for a range. `isRange` disambiguates.
+  `value` for a scalar, distinct for a range. `isRange` disambiguates. Ranges
+  accept `-`, `to`, and ascending `or` (`"1 or 2 tablespoons"`, only when the
+  second number is larger; `"2 cups milk or 1 cup cream"` is not a range).
+- **Added amounts.** Compatible mass+mass or volume+volume measures are summed
+  in the first unit: `"1 cup plus 2 tablespoons butter"` (1.125 cups),
+  `"1/2 cup + 2 tbsp sugar"`, `"1 cup milk plus 2 tablespoons"`,
+  `"1 pound 2 ounces beef"`, `"1/2 cup, plus 2 tablespoons, yogurt"`, and
+  `"1 cup and 2 tablespoons oil"`. `"1 and 1/2 cups"` parses as 1.5. Mixed
+  types (count + volume, mass + volume) and non-amounts (`"plus more for
+  dusting"`) are left alone.
 - **unit.type / system** — new in v2. Enables downstream conversion and pricing
   to reason about a unit without a hardcoded name list (e.g. "is this convertible
   to grams?" → `type === 'mass' || 'volume'`).
@@ -88,14 +97,41 @@ interface ParsedIngredientV2 {
   asymmetry is intentional, not an oversight.
 - **containerSize** (2.2.0) — a container ("1 can", "2 jars") is packaging, not
   an amount, and nobody sells "one can" as a priceable item. When a parenthetical
-  carries a mass or volume it is recorded here so pricing can use the real
-  measure. Read as the size of **one** container: `"2 cans (14.5 oz each)"` and
-  the far more common `"2 cans (14.5 oz)"` both mean 14.5 oz per can.
-  `"2 cans (30 oz total)"` is divided by the count to 15 oz per can, and is
-  `null` when the count is missing or a range. The measure
-  stays in `comment` as well, deliberately — `comment` is documented as the raw
+  or a size before the container carries a mass or volume it is recorded here so
+  pricing can use the real measure. Read as the size of **one** container:
+  `"2 cans (14.5 oz each)"`, `"2 cans (14.5 oz)"`, `"1 (14.5-ounce) can"`,
+  `"1 (14.5 oz / 411g) can"`, `"1 15-oz can beans"`, `"1 28 oz can tomatoes"`,
+  `"2 14 1/2-ounce cans broth"`, `"15-ounce can beans"`, and `"15 oz can beans"`
+  (quantity 1) all set it. `"2 cans (30 oz total)"` is divided by the count to
+  15 oz per can, and is `null` when the count is missing or a range. The measure
+  stays in `comment` as well, deliberately: `comment` is documented as the raw
   text, the legacy projection has no `containerSize` to fall back on, and a cook
   shopping for the recipe wants to see the can size.
+- **Sizes before the food** (`core/measures.ts`). A size on a container sets
+  `containerSize`. A size on anything else goes in `comment`, and a count word
+  after it is the unit (`"1 3-inch piece ginger"` → 1 piece). A weight with no
+  count is the quantity (`"12-pound turkey"` → 12 pounds).
+  A whole number, a fraction, and a hyphen can be read two ways, so the noun
+  decides. Plural means a count and a size: `"16 1/4-inch slices"` → 16 slices.
+  Singular after a 1 could be one 1 1/2-inch piece or one 1/2-inch piece
+  (`"1 1/2-inch piece ginger"`, `"1 1/4-ounce package yeast"`), so the quantity
+  is 1, the whole size goes in `comment`, and `containerSize` stays `null`.
+- **Two measures with a slash or bar.** `"1 cup/240ml water"`, `"1 cup / 120g
+  flour"`, `"1 cup | 240 ml cream"`, `"500g / 1lb 2oz beef"`, and
+  `"2 1/2 cups/325 grams flour"` keep the first measure as `quantity` + `unit`
+  and put the second in `comment`.
+- **Early commas.** When text before the first comma leaves an empty name or
+  only non-food adjectives (`"2 large, ripe bananas, mashed"`, `"2 cups cold,
+  unsalted butter, cubed"`, `"1/2 cup, sifted cake flour"`), the next comma
+  segment joins the name and leaves `comment`. Segments that are only
+  preparation words (`"1 clove, ground"`), alternatives (`"or 1 package"`),
+  amounts (`"about 1 pound"`, `"plus 2 tablespoons"`), or notes (`"preferably"`,
+  `"such as"`, `"for ..."`, `"cut into ..."`) stay in `comment`.
+- **Pasted list marks.** Leading bullets (`-`, `•`, `*`, `·`, `▪`, `◦`, `–`,
+  `—`), checkboxes (`▢`, `☐`, `☑`, `□`, `[ ]`, `[x]`), and zero-width
+  characters are stripped before parsing while `original` stays byte-for-byte
+  unchanged. Dash bullets require following whitespace so `"-2 cups"` remains a
+  negative number.
 - **purpose** (2.2.0) — the trailing phrase that used to be stripped and thrown
   away. It carries the one fact that separates "no amount exists" from "the
   author forgot one", which is exactly what pricing needs to decide between $0.00
@@ -103,8 +139,9 @@ interface ParsedIngredientV2 {
   `for serving`; `as required`/`as desired` → `as needed`). The phrase can end
   the text outside the parens (`"salt to taste (optional)"`) or end a
   parenthetical (`"salt (to taste)"`); outside wins when both carry one.
-- **comment** — everything after the first comma plus any parenthetical content,
-  joined and trimmed; `null` when absent. A thousands separator (`"1,000 g"`)
+- **comment** — everything after the first comma plus any parenthetical content
+  and any size or second equivalent measure lifted out of the name, joined and
+  trimmed; `null` when absent. A thousands separator (`"1,000 g"`)
   is part of the number and doesn't count as that comma. (The legacy projection maps this back
   to `''` to preserve the v1 contract.)
 
@@ -124,6 +161,15 @@ with `name`, `plural`, `symbol`, `type`, `system`, and `aliases[]`. A derived
 alias table is sorted longest-first so multi-word units (`fluid ounce`,
 `bay leaf`) and longer abbreviations win over their prefixes. `UNIT_MODIFIERS`
 (`heaped`, `scant`, `level`, …) are skipped when locating the unit.
+
+One-letter units (`c`, `l`, `T`, `t`, each also with a period except `l`) count
+only right after a written number. Case decides `T` (tablespoon) or `t`
+(teaspoon), which is why `parse` keeps the input's case until the units are read.
+
+`FOOD_NAME_PREFIX_RE` keeps foods that start with a unit word whole (`rib eye`,
+`cube steak`, `bottle gourd`, `T-bone`). Add to it along with any new unit that
+also starts a food. `dozen` and `leaves` are left out on purpose: a dozen
+is an amount rather than a thing, and "basil leaves" is the food.
 
 This replaces, in one place: v1's `unitNormalizations`, `unrecognizedUnits`,
 `unitSingular`, the `"fl oz"` override, the `q.b.` normalization, and the upstream
@@ -304,9 +350,6 @@ malformed, or the safe fix is non-obvious. None throw; all degrade predictably.
   `"1/2 2"` and mis-read. Malformed input.
 - **Compound inverted forms** (`"zest and juice of 1 lime"`) — only a single
   leading `juice|zest|rind|peel of` is lifted; the compound phrase isn't split.
-- **Unit-then-comma-then-name** (`"8 oz., drained beans"`) → the comma split
-  routes `beans` into the comment, leaving an empty name. Needs name/comment
-  disambiguation beyond the first-comma heuristic.
 - **Attached punctuation** (`"1 tsp.salt"`, no space) → the alias requires a
   trailing space/end, so `tsp.salt` is not split.
 - **Stray leading article** (`"1/2 a lemon"` → name `"a lemon"`). Cosmetic.
@@ -315,17 +358,13 @@ malformed, or the safe fix is non-obvious. None throw; all degrade predictably.
 - **Tab after the unit** (`"1\tcup\tflour"`) → `unit: null`, name
   `"cup\tflour"`. The alias match wants a literal space. A tab before the unit
   and doubled spaces both work, so this looks unintended. Likely a bug.
-- **Bare `c` and `T`** (`"1 c salt"`, `"1 T butter"`) aren't cup and
-  tablespoon. `c` is cup's own symbol, and every other symbol is also an input
-  alias. `T` vs `t` is ambiguous across recipes; decide, then either add them
-  or say here why not.
 - **Modifier before an informal unit** (`"generous handful spinach"`) →
   `quantity: null`, while `"handful spinach"` gets an implicit 1.
 - **Container size with a trailer** (`"1 (8 oz, drained) can chickpeas"`) →
   `containerSize: null`, so the can doesn't price by its label. Arguable: the
   rule declines prose parens, and `drained` does land in `preparation`.
 
-  These five came from a GLM test pass on 2026-09-28 (branch
+  These four came from a GLM test pass on 2026-09-28 (branch
   `glm/parser-tests`, `src/__tests__/glm-suspected-bugs.test.ts`, 9 cases, all
   confirmed failing on `2.x` at `f0234be`).
 - **Empty `ingredient.name`** is a valid output for genuinely incomplete lines
@@ -334,7 +373,9 @@ malformed, or the safe fix is non-obvious. None throw; all degrade predictably.
 
 Fixed since the first review (no longer limitations): leading-dot decimals
 (`".5 cup"`), multiple parentheticals leaking into the name, `bay leaf` → empty
-name, and `isApproximate` being set with no number.
+name, `isApproximate` being set with no number, unit-then-comma-then-name
+(`"8 oz., drained artichoke hearts"`), and bare `c`/`T`/`t`/`L` after a written
+number.
 
 ## 8. Versioning
 

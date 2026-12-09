@@ -21,6 +21,8 @@ const VOLUME_TO_ML: Record<string, number> = {
   quart: 946.353,
   gallon: 3785.41,
   milliliter: 1,
+  centiliter: 10,
+  deciliter: 100,
   liter: 1000,
 }
 
