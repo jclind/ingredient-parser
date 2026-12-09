@@ -53,7 +53,7 @@ const { parsed, data } = await ingredientParser('200 g chicken breast')
 
 **`isFreeIngredient(name)`** and **`isNegligibleAmount(purpose, quantity, hasUnit)`** answer the free and "to taste" questions on their own.
 
-**`UNITS`** is the unit registry. **`CONTAINER_UNITS`** is the subset with a size on the label: can, jar, bottle, package, bag, box, tin, carton, container.
+**`UNITS`** is the unit registry. **`CONTAINER_UNITS`** is the subset with a size on the label: can, jar, bottle, package, packet, envelope, pack, block, tub, pouch, tube, sleeve, bag, box, tin, carton, container.
 
 **`parseIngredientString(input)`** returns the flat v1 shape, for moving off v1. See [Upgrading from v1](#upgrading-from-v1).
 
@@ -83,7 +83,7 @@ const { parsed, data } = await ingredientParser('200 g chicken breast')
   ingredient: { name: string, descriptors: string[], preparation: string[] }
   containerSize: { value: number, unit } | null   // "2 cans (15 oz)" is 15 oz, per can
   purpose: 'to taste' | 'as needed' | 'for garnish' | 'for serving' | 'for topping' | null
-  comment: string | null   // text after the first comma, plus anything in parentheses
+  comment: string | null   // text after the first comma, anything in parentheses, and sizes or second amounts
   original: string
 }
 ```
@@ -139,7 +139,7 @@ See [CHANGELOG.md](https://github.com/jclind/ingredient-parser/blob/2.x/CHANGELO
 
 ## Known limitations
 
-A few inputs parse wrong without throwing. `1 cup flour.` keeps the period in the name, so the lookup misses. `1 T butter` and `1 c salt` don't read `T` and `c` as units. The full list is in [DESIGN.md](https://github.com/jclind/ingredient-parser/blob/2.x/DESIGN.md#7-known-limitations-audited-not-yet-handled).
+A few inputs parse wrong without throwing. `1 cup flour.` keeps the period in the name, so the lookup misses. `one large egg` doesn't read the number, since it's a word. The full list is in [DESIGN.md](https://github.com/jclind/ingredient-parser/blob/2.x/DESIGN.md#7-known-limitations-audited-not-yet-handled).
 
 ## License
 

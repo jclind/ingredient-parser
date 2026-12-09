@@ -247,9 +247,11 @@ function parseHead(rawHead: string): HeadParseResult {
     const added = addAmounts(quantity, unitDef, rest)
     const equivalents = takeEquivalents(added.rest, unitDef)
     const more = addAmounts(added.quantity, unitDef, equivalents.rest)
+    // A sum keeps its wording in the comment, since "1 1/16 cups" is no use to a cook.
+    if (more.quantity !== quantity) lifted.push(head.slice(0, head.length - more.rest.length).trim())
+    else if (equivalents.raws.length) lifted.push(equivalents.raws.join(' / '))
     quantity = more.quantity
     rest = more.rest
-    if (equivalents.raws.length) lifted.push(equivalents.raws.join(' / '))
   }
 
   // drop a connective "of" left after a real unit ("liter of milk" -> "milk")
@@ -262,6 +264,8 @@ function parseHead(rawHead: string): HeadParseResult {
       const added = addAmounts(quantity, unitDef, nameText.slice(m.index + 1))
       if (added.rest === '') {
         quantity = added.quantity
+        const first = head.slice(0, head.length - rest.length).trim()
+        lifted.push(`${first}${nameText.slice(m.index)}`)
         nameText = nameText.slice(0, m.index).trim()
         break
       }

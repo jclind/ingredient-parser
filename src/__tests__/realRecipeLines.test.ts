@@ -448,7 +448,7 @@ describe('real recipe line fixes', () => {
       expect(a.quantity.value).toBe(1.125)
       expect(a.unit?.name).toBe('cup')
       expect(a.ingredient.name).toBe('butter')
-      expect(a.comment).toBeNull()
+      expect(a.comment).toBe('1 cup plus 2 tablespoons')
 
       const b = parse('1/2 cup + 2 tbsp sugar')
       expect(b.quantity.value).toBe(0.625)
@@ -459,6 +459,7 @@ describe('real recipe line fixes', () => {
       expect(c.quantity.value).toBe(1.125)
       expect(c.unit?.name).toBe('cup')
       expect(c.ingredient.name).toBe('milk')
+      expect(c.comment).toBe('1 cup plus 2 tablespoons')
 
       const d = parse('1 pound 2 ounces beef')
       expect(d.quantity.value).toBe(1.125)
@@ -469,7 +470,7 @@ describe('real recipe line fixes', () => {
       expect(e.quantity.value).toBe(0.625)
       expect(e.unit?.name).toBe('cup')
       expect(e.ingredient.name).toBe('yogurt')
-      expect(e.comment).toBeNull()
+      expect(e.comment).toBe('1/2 cup plus 2 tablespoons')
     })
 
     it('handles "and" between two measures and in "1 and 1/2 cups"', () => {
