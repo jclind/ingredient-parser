@@ -80,6 +80,13 @@ describe('convertFractions', () => {
     })
   })
 
+  describe('two fractions touching', () => {
+    it('keeps them apart in either order', () => {
+      expect(convertFractions('¼½ cup')).toBe('1/4 1/2 cup')
+      expect(convertFractions('½¼ cup')).toBe('1/2 1/4 cup')
+    })
+  })
+
   describe('additional unicode fractions in context', () => {
     it('converts ⅛ (one-eighth)', () => {
       expect(convertFractions('⅛ teaspoon nutmeg')).toBe('1/8 teaspoon nutmeg')
