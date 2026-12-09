@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+Found by running 85,878 lines from the New York Times' public recipe data through the parser.
+
+**More units.** `1 bunch cilantro` is one bunch of cilantro, where 2.4 read an ingredient called "bunch cilantro". New count units: `bunch`, `head`, `stalk`, `rib`, `ear`, `bulb`, `loaf`, `cube`, and the containers `packet`, `envelope`, `pack`, `block`, `tub`, `pouch`, `tube`, and `sleeve`. New informal units: `splash`, `drizzle`, `squeeze`, `knob`, and `drop`. New volumes: `dl` and `cl`. Foods that start with one of these words stay whole, like `rib eye steak` and `cube steak`.
+
+**Short units.** `2 tbsps`, `1 pkg.`, `150 gr`, and other short spellings match. After a number, `c` is a cup, `l` a liter, `T` a tablespoon, and `t` a teaspoon.
+
+**Sizes before the food.** `1 15-oz can beans`, `15 oz can beans`, and `1 (15-ounce) can beans` set `containerSize`, so they price by the label. `1 3-inch piece ginger` is one piece of ginger with "3-inch" in `comment`. `12-pound turkey` is 12 pounds. `16 1/4-inch slices bread` is 16 slices, where 2.4 read 16.25.
+
+**Two measures.** `1 cup/240ml water` is one cup, with "240ml" in `comment`. `1 cup plus 2 tablespoons butter` is 1.125 cups. `1 pound 2 ounces beef` is 1.125 pounds.
+
+**"Or" amounts.** `1 or 2 tablespoons capers` is a range, like `1 to 2`.
+
+**Early commas.** `2 large, ripe bananas, mashed` is "ripe bananas", where 2.4 gave an empty name. The text after a comma joins the name when what's before it is empty or only adjectives.
+
+**Pasted list marks.** Bullets, checkboxes, and zero-width characters at the start of a line are dropped. `-2 cups`, with no space, is still a negative number.
+
+The types and exports are the same. Results for lines like these differ from 2.4.
+
 ## 2.4.0 (2026-12-02)
 
 **Lookups have a deadline.** A lookup with no answer within 10 seconds throws `EnrichError`. Before, it waited as long as the transport did. Each name fallback gets its own 10 seconds. Set `timeoutMs` to change the limit, or `0` to wait as before. A custom `transport` now receives `{ signal }` as a second argument and can pass it to `fetch` to cancel the request.

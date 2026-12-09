@@ -28,22 +28,32 @@ export function firstSplitComma(text: string): number {
   return masked.indexOf(',')
 }
 
-/** safe fraction eval: "1/2" → 0.5, "1/0" → 0 */
+/** safe fraction eval: "1/2" -> 0.5, "1/0" -> 0 */
 function evalFraction(numerator: number, denominator: number): number {
   if (denominator === 0) return 0
   return numerator / denominator
 }
 
 /** Read one numeric token at the start: mixed number, fraction, or decimal/int. */
-function readNumber(s: string): { value: number; len: number } | null {
+export function readNumber(s: string): { value: number; len: number } | null {
   // A value that overflows to Infinity (e.g. a 309+ digit token) is not a usable
-  // quantity → return null so it degrades to "no quantity" rather than Infinity.
+  // quantity -> return null so it degrades to "no quantity" rather than Infinity.
   const mk = (value: number, len: number) =>
     Number.isFinite(value) ? { value, len } : null
 
   let m = s.match(/^(\d+)\s+(\d+)\/(\d+)/) // mixed number: "1 1/2"
   if (m) {
     return mk(parseInt(m[1], 10) + evalFraction(parseInt(m[2], 10), parseInt(m[3], 10)), m[0].length)
+  }
+  // "1 and 1/2" mixed number: whole >= 1 + "and" + proper fraction
+  m = s.match(/^(\d+)\s+and\s+(\d+)\/(\d+)/i)
+  if (m) {
+    const whole = parseInt(m[1], 10)
+    const num = parseInt(m[2], 10)
+    const den = parseInt(m[3], 10)
+    if (whole >= 1 && den > 0 && num < den) {
+      return mk(whole + num / den, m[0].length)
+    }
   }
   // hyphenated mixed number: "1-1/2". Read as one and a half, not a range
   // from 1 down to 1/2. Only a whole number of at least 1 followed by a
@@ -81,16 +91,18 @@ export function parseQuantity(input: string): QuantityResult {
 
   const first = readNumber(rest)
   if (!first) {
-    // No number → an "about"/"roughly" qualifier has nothing to approximate.
+    // No number -> an "about"/"roughly" qualifier has nothing to approximate.
     return { value: null, min: null, max: null, isRange: false, isApproximate: false, rest }
   }
   const after = rest.slice(first.len)
 
-  // range separator: hyphen / en/em dash, or " to " — followed by a 2nd number
-  const sep = after.match(/^\s*(?:[-–—]|to\b)\s*/i)
+  // range separator: hyphen / en/em dash, " to ", or " or " followed by a 2nd number.
+  // "or" only counts as a range when the second number is strictly larger.
+  const sep = after.match(/^(?:\s*(?:[-–—]|to\b)|\s+(or)\b)\s*/i)
   if (sep) {
+    const isOr = Boolean(sep[1])
     const second = readNumber(after.slice(sep[0].length))
-    if (second) {
+    if (second && (!isOr || second.value > first.value)) {
       return {
         value: first.value,
         min: first.value,
