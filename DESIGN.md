@@ -78,7 +78,8 @@ interface ParsedIngredientV2 {
   in the first unit: `"1 cup plus 2 tablespoons butter"` (1.125 cups),
   `"1/2 cup + 2 tbsp sugar"`, `"1 cup milk plus 2 tablespoons"`,
   `"1 pound 2 ounces beef"`, `"1/2 cup, plus 2 tablespoons, yogurt"`, and
-  `"1 cup and 2 tablespoons oil"`. `"1 and 1/2 cups"` parses as 1.5. Mixed
+  `"1 cup and 2 tablespoons oil"`. The written amount goes in `comment`, since
+  1.0625 cups is no use to a cook. `"1 and 1/2 cups"` parses as 1.5. Mixed
   types (count + volume, mass + volume) and non-amounts (`"plus more for
   dusting"`) are left alone.
 - **unit.type / system** — new in v2. Enables downstream conversion and pricing

@@ -243,13 +243,16 @@ function parseHead(rawHead: string): HeadParseResult {
 
   // 5a. amounts and second measures right after the first: "1 cup plus 2
   //     tablespoons butter", "1 cup/240ml water", "1 1/2 cups/300 g plus 1 tsp".
+  const amountAt = lifted.length
   if (unitDef) {
     const added = addAmounts(quantity, unitDef, rest)
     const equivalents = takeEquivalents(added.rest, unitDef)
     const more = addAmounts(added.quantity, unitDef, equivalents.rest)
+    // A sum keeps its wording in the comment, since "1 1/16 cups" is no use to a cook.
+    if (more.quantity !== quantity) lifted.push(head.slice(0, head.length - more.rest.length).trim())
+    else if (equivalents.raws.length) lifted.push(equivalents.raws.join(' / '))
     quantity = more.quantity
     rest = more.rest
-    if (equivalents.raws.length) lifted.push(equivalents.raws.join(' / '))
   }
 
   // drop a connective "of" left after a real unit ("liter of milk" -> "milk")
@@ -262,6 +265,8 @@ function parseHead(rawHead: string): HeadParseResult {
       const added = addAmounts(quantity, unitDef, nameText.slice(m.index + 1))
       if (added.rest === '') {
         quantity = added.quantity
+        const first = head.slice(0, head.length - rest.length).trim()
+        lifted.splice(amountAt, 1, `${first}${nameText.slice(m.index)}`)
         nameText = nameText.slice(0, m.index).trim()
         break
       }
@@ -391,7 +396,8 @@ export function parse(input: unknown): ParsedIngredientV2 {
     commentParts.push(afterComma)
   }
   commentParts.push(...parenContents)
-  const comment = commentParts.join(' ').trim().toLowerCase() || null
+  // lowercasing would turn "1 T" into a teaspoon
+  const comment = commentParts.join(' ').trim().replace(/(\d\s*)T(?![\w-])/g, '$1tbsp').toLowerCase() || null
 
   let unitDef = parsed.unitDef
   let containerSize = parsed.containerSize

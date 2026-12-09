@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.5.0 (2026-12-09)
 
 Found by running 85,878 lines from the New York Times' public recipe data through the parser.
 
@@ -10,13 +10,15 @@ Found by running 85,878 lines from the New York Times' public recipe data throug
 
 **Sizes before the food.** `1 15-oz can beans`, `15 oz can beans`, and `1 (15-ounce) can beans` set `containerSize`, so they price by the label. `1 3-inch piece ginger` is one piece of ginger with "3-inch" in `comment`. `12-pound turkey` is 12 pounds. `16 1/4-inch slices bread` is 16 slices, where 2.4 read 16.25.
 
-**Two measures.** `1 cup/240ml water` is one cup, with "240ml" in `comment`. `1 cup plus 2 tablespoons butter` is 1.125 cups. `1 pound 2 ounces beef` is 1.125 pounds.
+**Two measures.** `1 cup/240ml water` is one cup, with "240ml" in `comment`. `1 cup plus 2 tablespoons butter` is 1.125 cups. `1 pound 2 ounces beef` is 1.125 pounds. The written amount, "1 cup plus 2 tablespoons", goes in `comment`.
 
 **"Or" amounts.** `1 or 2 tablespoons capers` is a range, like `1 to 2`.
 
 **Early commas.** `2 large, ripe bananas, mashed` is "ripe bananas", where 2.4 gave an empty name. The text after a comma joins the name when what's before it is empty or only adjectives.
 
 **Pasted list marks.** Bullets, checkboxes, and zero-width characters at the start of a line are dropped. `-2 cups`, with no space, is still a negative number.
+
+**Faster.** `parse` runs at more than twice the speed of 2.4.
 
 The types and exports are the same. Results for lines like these differ from 2.4.
 
