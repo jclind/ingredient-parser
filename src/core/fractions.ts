@@ -1,7 +1,6 @@
 // Unicode → ASCII fraction conversion.
 //
-// Ported verbatim from v1 (it already handles the digit-adjacent case, e.g.
-// "2½" → "2 1/2", despite the v1 CLAUDE.md describing that as a known bug).
+// A digit right before a fraction gets a space, so "2½" → "2 1/2".
 // Kept as its own module so the unit registry / quantity parser stay clean.
 
 // U+00BC..U+00BE: ¼ ½ ¾
@@ -38,7 +37,7 @@ export const convertFractions = (str: string): string => {
       // After a digit ("2½" → "2 1/2") or another fraction ("¼½" → "1/4 1/2").
       if (i > 0) {
         const prev = str.charCodeAt(i - 1)
-        if ((prev >= 48 && prev <= 57) || (i === last && last > 0)) out += ' '
+        if ((prev >= 48 && prev <= 57) || i === last) out += ' '
       }
       out += value
       last = i + 1
