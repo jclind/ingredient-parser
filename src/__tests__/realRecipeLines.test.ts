@@ -460,6 +460,8 @@ describe('real recipe line fixes', () => {
       expect(c.unit?.name).toBe('cup')
       expect(c.ingredient.name).toBe('milk')
       expect(c.comment).toBe('1 cup plus 2 tablespoons')
+      expect(parse('1 T plus 1 t vanilla').comment).toBe('1 tbsp plus 1 t')
+      expect(parse('1 cup plus 2 tbsp milk plus 1 tsp').comment).toBe('1 cup plus 2 tbsp plus 1 tsp')
 
       const d = parse('1 pound 2 ounces beef')
       expect(d.quantity.value).toBe(1.125)
