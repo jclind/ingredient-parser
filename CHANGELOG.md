@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.1 (2027-01-01)
+
+**More vegetables get a price by the cup.** `2 cups broccoli florets` has a price, where 2.5.0 returned `null`. New weights, nearly all from USDA's cup measures: broccoli, cauliflower, Brussels sprouts, zucchini, summer and winter squash, eggplant, cucumber, bean sprouts, leeks, radishes, asparagus, beets, turnips, parsnips, potatoes, sweet potatoes, tomatoes, okra, pumpkin puree, kimchi, and sauerkraut. Gochujang has one too.
+
+**Some prices drop.** A cup of green beans was weighed as canned beans, green onions as onion, cauliflower rice as rice, and chopped fresh tomatoes as canned ones. Each now uses its own weight.
+
 ## 2.5.0 (2026-12-09)
 
 Found by running 85,878 lines from the New York Times' public recipe data through the parser.

@@ -88,6 +88,8 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['mayonnaise', 'mayo'], density: 0.95 },
   { match: ['salsa', 'tomato sauce', 'marinara', 'pasta sauce'], density: 1.03 },
   { match: ['tomato paste'], density: 1.1 },
+  // USDA's branded foods list plain gochujang at 20 g a tablespoon (FDC 2410981).
+  { match: ['gochujang'], density: 1.35 },
 
   // Grains and legumes
   { match: ['rice'], density: 0.85 },
@@ -102,7 +104,7 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['granola'], density: 0.52 },
 
   // Produce, chopped or canned as a recipe would measure it
-  { match: ['diced tomatoes', 'crushed tomatoes', 'chopped tomatoes'], density: 1.0 },
+  { match: ['diced tomatoes', 'crushed tomatoes', 'peeled tomatoes', 'stewed tomatoes'], density: 1.0 },
   { match: ['onion', 'shallot'], density: 0.68 },
   { match: ['corn'], density: 0.66 },
   // Sweet peppers are spelled out so the bare `pepper` spice term below can't
@@ -112,6 +114,27 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['celery'], density: 0.43 },
   { match: ['mushroom'], density: 0.29 },
   { match: ['peas'], density: 0.57 },
+  // Raw and cut up, each from USDA's weight for a cup of it. Where a bare word
+  // also starts another food (potato chips, tomato soup, beet greens), only the
+  // plural is listed. Cabbage stays out with the leafy greens: a cup of it runs
+  // from 70 g shredded to 89 g chopped, and packs down further.
+  { match: ['broccoli', 'brussels sprout', 'brussel sprout'], density: 0.38 },
+  { match: ['cauliflower', 'cauliflower rice'], density: 0.45 },
+  { match: ['green bean', 'string bean', 'okra', 'green onion', 'spring onion', 'scallion'], density: 0.42 },
+  { match: ['zucchini', 'summer squash', 'yellow squash'], density: 0.52 },
+  { match: ['butternut squash', 'acorn squash'], density: 0.59 },
+  { match: ['eggplant'], density: 0.35 },
+  { match: ['cucumber', 'bean sprout'], density: 0.44 },
+  { match: ['leek'], density: 0.38 },
+  { match: ['radishes'], density: 0.49 },
+  { match: ['asparagus', 'beets', 'turnips', 'parsnip', 'sweet potatoes'], density: 0.56 },
+  { match: ['potatoes'], density: 0.63 },
+  { match: ['mashed potatoes'], density: 0.89 },
+  { match: ['tomatoes'], density: 0.76 },
+  { match: ['cherry tomatoes', 'grape tomatoes'], density: 0.63 },
+  { match: ['sun-dried tomatoes', 'sun dried tomatoes'], density: 0.23 },
+  { match: ['pumpkin puree', 'mashed sweet potatoes'], density: 1.04 },
+  { match: ['kimchi', 'sauerkraut'], density: 0.62 },
   { match: ['strawberries', 'strawberry', 'blueberries', 'blueberry', 'raspberries', 'raspberry', 'blackberries', 'blackberry', 'mixed berries', 'mixed berry', 'frozen berries'], density: 0.63 },
   { match: ['raisins', 'raisin', 'dried cranberries'], density: 0.61 },
 

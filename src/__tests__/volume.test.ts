@@ -109,6 +109,36 @@ describe('lookupDensity', () => {
     expect(lookupDensity('frozen mixed berry blend')).toBe(0.63)
   })
 
+  it('prices cut vegetables and gochujang by the cup or spoon', () => {
+    const cases: [string, number][] = [
+      ['broccoli florets', 0.38],
+      ['cauliflower rice', 0.45], // not rice, 0.85
+      ['green beans', 0.42], // not beans, 0.72
+      ['green onions', 0.42], // not onion, 0.68
+      ['bean sprouts', 0.44],
+      ['brussels sprouts', 0.38],
+      ['diced zucchini', 0.52],
+      ['sweet potatoes', 0.56],
+      ['yukon gold potatoes', 0.63],
+      ['tomatoes', 0.76],
+      ['cherry tomatoes', 0.63],
+      ['sun-dried tomatoes', 0.23],
+      ['diced tomatoes', 1.0],
+      ['tomato sauce', 1.03],
+      ['pumpkin puree', 1.04],
+      ['gochujang', 1.35],
+    ]
+    for (const [name, density] of cases) {
+      expect([name, lookupDensity(name)]).toEqual([name, density])
+    }
+  })
+
+  it('leaves foods that only start with a vegetable alone', () => {
+    for (const name of ['potato chips', 'tomato soup', 'beet greens', 'turnip greens', 'pumpkin seeds']) {
+      expect([name, lookupDensity(name)]).toEqual([name, null])
+    }
+  })
+
   it('leaves berries that are not fruit alone', () => {
     // A bare `berries` term would price these as fruit: wheat berries are a
     // grain, juniper berries a whole spice.
