@@ -201,6 +201,52 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['salt'], density: 1.2 },
 ]
 
+// Foods weighed only when the name is nothing but the food and words that don't
+// change it (PLAIN_WORDS). The table above matches a word anywhere, which is
+// wrong for vegetables: zucchini chips, eggplant dip, pickled beets and cream of
+// broccoli soup weigh nothing like a cup of the vegetable, and there's always
+// one more. Those fall through to the table above, and mostly to no price.
+//
+// Grams per ml from USDA's weight for a cup, raw and cut up. Cabbage and plain
+// tomatoes are left out. A cup of cabbage depends on the shred, and parse() drops
+// "canned" and "dried", so a cup of "tomatoes" is anything from 54 g to 240 g.
+const PLAIN_FOODS = new Map<string, number>(
+  (
+    [
+      [0.3, 'broccoli florets'],
+      [0.38, 'broccoli', 'chopped broccoli', 'brussels sprouts', 'brussel sprouts', 'leeks'],
+      [0.45, 'cauliflower', 'cauliflower florets', 'cauliflower rice', 'riced cauliflower'],
+      [0.42, 'green beans', 'string beans', 'okra', 'green onions', 'spring onions', 'scallions'],
+      [0.52, 'zucchini', 'summer squash', 'yellow squash'],
+      [0.59, 'butternut squash', 'acorn squash'],
+      [0.35, 'eggplant'],
+      [0.44, 'cucumber', 'cucumbers', 'bean sprouts'],
+      [0.49, 'radishes'],
+      [0.56, 'asparagus', 'beets', 'turnips', 'parsnips', 'sweet potatoes'],
+      [0.63, 'potatoes', 'cherry tomatoes', 'grape tomatoes', 'kimchi'],
+      [0.6, 'sauerkraut'],
+      [0.89, 'mashed potatoes'],
+      [1.04, 'pumpkin puree', 'pumpkin purée', 'mashed sweet potatoes'],
+      // USDA's branded foods list plain gochujang at 20 g a tablespoon (FDC 2410981).
+      [1.35, 'gochujang', 'gochujang paste'],
+    ] as [number, ...string[]][]
+  ).flatMap(([density, ...names]) => names.map(name => [name, density] as [string, number]))
+)
+
+const PLAIN_WORDS = new Set(
+  (
+    'fresh freshly frozen raw organic small medium large baby ripe red white gold golden yellow yukon russet fingerling ' +
+    'english persian chopped diced sliced cubed halved quartered peeled trimmed thinly finely roughly coarsely'
+  ).split(' ')
+)
+
+function plainFood(name: string): number | null {
+  const words = name.split(/\s+/)
+  // "Yellow squash" and "chopped broccoli" are in the map as written.
+  const plain = words.filter(word => !PLAIN_WORDS.has(word)).join(' ')
+  return PLAIN_FOODS.get(words.join(' ')) ?? PLAIN_FOODS.get(plain) ?? null
+}
+
 // Escape a table term for use inside a RegExp. Terms are plain words today, but
 // the table is edited by hand and a stray `.` or `(` would otherwise silently
 // become a wildcard.
@@ -242,7 +288,9 @@ function latestTerm(text: string): number | null {
 }
 
 export function lookupDensity(ingredientName: string): number | null {
-  const name = ingredientName.toLowerCase()
+  const name = ingredientName.toLowerCase().trim()
+  const plain = plainFood(name)
+  if (plain !== null) return plain
   const cut = name.search(QUALIFIER_RE)
   // The whole name is the fallback, so "tuna in oil" still finds oil.
   return (cut > 0 ? latestTerm(name.slice(0, cut)) : null) ?? latestTerm(name)

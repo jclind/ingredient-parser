@@ -167,19 +167,23 @@ export function createProxyProvider(opts: EnricherOptions = {}): IngredientProvi
   }
 }
 
+// A cup of it mashed, cooked or dried isn't a cup of it raw.
+const FORM_RE =
+  /\b(?:mashed|pur[eé]ed|pickled|instant|dried|dehydrated|canned|cooked|boiled|steamed|roasted|baked)\b/i
+
 /**
- * The name to look a density up by. parse() strips "chopped" and "grated"
- * from the name, while the table has entries like "chopped tomatoes" and
- * "grated cheese", so when the bare name has no density each preparation
- * word is tried in front of it. The bare name wins when it has one.
+ * The name to look a density up by. parse() moves words like "dried" and
+ * "mashed" out of the name, so they go back in front: "potatoes, mashed" is
+ * mashed potatoes. It strips "chopped" and "grated" too, while the table has
+ * entries like "chopped tomatoes" and "grated cheese", so when the bare name has
+ * no density each preparation word is tried in front of it. The bare name wins
+ * when it has one.
  */
-function densityName(name: string, preparation: string[]): string {
-  if (lookupDensity(name) !== null) return name
-  for (const prep of preparation) {
-    const withPrep = `${prep} ${name}`
-    if (lookupDensity(withPrep) !== null) return withPrep
-  }
-  return name
+function densityName({ name, descriptors, preparation }: ParsedIngredientV2['ingredient'], comment: string | null): string {
+  const form = FORM_RE.exec([...descriptors, ...preparation, comment].join(' '))
+  const before = form ? `${form[0]} ` : ''
+  const names = [name, ...preparation.map(prep => `${prep} ${name}`)].map(n => before + n)
+  return names.find(n => lookupDensity(n) !== null) ?? names[0]
 }
 
 /**
@@ -232,7 +236,7 @@ export function createEnricher(
     // Default to a density-aware converter bound to this ingredient, so volume
     // units (cup of flour) get an estimated gram price; opt out via opts.toGrams.
     const toGrams: ToGrams =
-      opts.toGrams ?? makeDensityToGrams(densityName(name, parsed.ingredient.preparation ?? []))
+      opts.toGrams ?? makeDensityToGrams(densityName(parsed.ingredient, parsed.comment))
     const price = calculatePrice(
       parsed.quantity.value,
       parsed.unit,

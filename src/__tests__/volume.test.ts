@@ -109,6 +109,48 @@ describe('lookupDensity', () => {
     expect(lookupDensity('frozen mixed berry blend')).toBe(0.63)
   })
 
+  it('prices cut vegetables and gochujang by the cup or spoon', () => {
+    const cases: [string, number][] = [
+      ['broccoli florets', 0.3],
+      ['frozen chopped broccoli', 0.38],
+      ['frozen cauliflower rice', 0.45], // not rice, 0.85
+      ['fresh green beans', 0.42], // not beans, 0.72
+      ['thinly sliced green onions', 0.42], // not onion, 0.68
+      ['yellow squash', 0.52],
+      ['diced zucchini', 0.52],
+      ['baby red potatoes', 0.63],
+      ['mashed yukon gold potatoes', 0.89],
+      ['gochujang', 1.35],
+    ]
+    for (const [name, density] of cases) {
+      expect([name, lookupDensity(name)]).toEqual([name, density])
+    }
+  })
+
+  it('never weighs a food made from a vegetable as the vegetable', () => {
+    const declined = [
+      'zucchini chips',
+      'potato chips',
+      'beet greens',
+      'broccoli rabe',
+      'eggplant dip',
+      'pickled beets',
+      'pureed cauliflower',
+      'instant mashed potatoes',
+      'sun-dried cherry tomatoes',
+      'tomatoes',
+      'gochujang powder',
+      'olives in brine',
+    ]
+    for (const name of declined) {
+      expect([name, lookupDensity(name)]).toEqual([name, null])
+    }
+    // These land where they did before the vegetables were added.
+    expect(lookupDensity('cream of broccoli soup')).toBe(1.0)
+    expect(lookupDensity('pickled green beans')).toBe(0.72)
+    expect(lookupDensity('cherry tomatoes in juice')).toBe(1.0)
+  })
+
   it('leaves berries that are not fruit alone', () => {
     // A bare `berries` term would price these as fruit: wheat berries are a
     // grain, juniper berries a whole spice.
