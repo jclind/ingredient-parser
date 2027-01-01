@@ -111,7 +111,8 @@ describe('lookupDensity', () => {
 
   it('prices cut vegetables and gochujang by the cup or spoon', () => {
     const cases: [string, number][] = [
-      ['broccoli florets', 0.38],
+      ['broccoli florets', 0.3],
+      ['chopped broccoli', 0.38],
       ['cauliflower rice', 0.45], // not rice, 0.85
       ['green beans', 0.42], // not beans, 0.72
       ['green onions', 0.42], // not onion, 0.68
@@ -120,12 +121,14 @@ describe('lookupDensity', () => {
       ['diced zucchini', 0.52],
       ['sweet potatoes', 0.56],
       ['yukon gold potatoes', 0.63],
-      ['tomatoes', 0.76],
       ['cherry tomatoes', 0.63],
-      ['sun-dried tomatoes', 0.23],
       ['diced tomatoes', 1.0],
       ['tomato sauce', 1.03],
       ['pumpkin puree', 1.04],
+      ['cream of broccoli soup', 1.0],
+      ['onion soup mix', 0.5],
+      ['instant mashed potatoes', 0.25],
+      ['gochujang aioli', 0.95],
       ['gochujang', 1.35],
     ]
     for (const [name, density] of cases) {
@@ -134,7 +137,19 @@ describe('lookupDensity', () => {
   })
 
   it('leaves foods that only start with a vegetable alone', () => {
-    for (const name of ['potato chips', 'tomato soup', 'beet greens', 'turnip greens', 'pumpkin seeds']) {
+    const names = [
+      'potato chips',
+      'beet greens',
+      'turnip greens',
+      'pumpkin seeds',
+      'broccoli rabe',
+      'broccoli sprouts',
+      'zucchini blossoms',
+      'gochujang powder',
+      'tomatoes', // fresh, canned or dried, 54 g to 240 g a cup
+      'sun-dried tomatoes',
+    ]
+    for (const name of names) {
       expect([name, lookupDensity(name)]).toEqual([name, null])
     }
   })

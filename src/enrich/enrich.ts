@@ -169,10 +169,14 @@ export function createProxyProvider(opts: EnricherOptions = {}): IngredientProvi
 
 /**
  * The name to look a density up by. parse() strips "chopped" and "grated"
- * from the name, while the table has entries like "grated cheese", so when the
- * bare name has no density each preparation word is tried in front of it. The bare name wins when it has one.
+ * from the name, while the table has entries like "chopped tomatoes" and
+ * "grated cheese", so when the bare name has no density each preparation
+ * word is tried in front of it. The bare name wins when it has one.
  */
 function densityName(name: string, preparation: string[]): string {
+  // Mashing packs a cup, so "sweet potatoes, mashed" has to beat the plain name.
+  const mashed = `mashed ${name}`
+  if (preparation.includes('mashed') && lookupDensity(mashed) !== null) return mashed
   if (lookupDensity(name) !== null) return name
   for (const prep of preparation) {
     const withPrep = `${prep} ${name}`

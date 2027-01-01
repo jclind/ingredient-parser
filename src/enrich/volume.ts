@@ -41,7 +41,7 @@ export function volumeToMl(quantity: number, unitName: string): number | null {
 // which the caller renders as "no price" rather than a wrong one, so an honest
 // gap costs less than a bad guess. That's why shape-dependent things (pasta,
 // leafy greens packed vs loose) are deliberately left out.
-const DENSITIES: { match: string[]; density: number }[] = [
+const DENSITIES: { match: string[]; density: number | null }[] = [
   // Baking
   { match: ['brown sugar'], density: 0.72 },
   { match: ['powdered sugar', 'icing sugar', 'confectioners sugar'], density: 0.56 },
@@ -85,7 +85,7 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['soy sauce', 'fish sauce', 'worcestershire'], density: 1.1 },
   { match: ['ketchup'], density: 1.15 },
   { match: ['mustard'], density: 1.05 },
-  { match: ['mayonnaise', 'mayo'], density: 0.95 },
+  { match: ['mayonnaise', 'mayo', 'aioli'], density: 0.95 },
   { match: ['salsa', 'tomato sauce', 'marinara', 'pasta sauce'], density: 1.03 },
   { match: ['tomato paste'], density: 1.1 },
   // USDA's branded foods list plain gochujang at 20 g a tablespoon (FDC 2410981).
@@ -104,7 +104,7 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['granola'], density: 0.52 },
 
   // Produce, chopped or canned as a recipe would measure it
-  { match: ['diced tomatoes', 'crushed tomatoes', 'peeled tomatoes', 'stewed tomatoes'], density: 1.0 },
+  { match: ['diced tomatoes', 'crushed tomatoes', 'chopped tomatoes'], density: 1.0 },
   { match: ['onion', 'shallot'], density: 0.68 },
   { match: ['corn'], density: 0.66 },
   // Sweet peppers are spelled out so the bare `pepper` spice term below can't
@@ -115,10 +115,12 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['mushroom'], density: 0.29 },
   { match: ['peas'], density: 0.57 },
   // Raw and cut up, each from USDA's weight for a cup of it. Where a bare word
-  // also starts another food (potato chips, tomato soup, beet greens), only the
-  // plural is listed. Cabbage stays out with the leafy greens: a cup of it runs
-  // from 70 g shredded to 89 g chopped, and packs down further.
+  // also starts another food (potato chips, beet greens), only the plural is
+  // listed. Two stay out. Cabbage is like the leafy greens, 70 g a cup shredded
+  // and 89 g chopped. Plain tomatoes run from 54 g dried to 240 g canned, and
+  // parse() drops both words.
   { match: ['broccoli', 'brussels sprout', 'brussel sprout'], density: 0.38 },
+  { match: ['broccoli floret'], density: 0.3 },
   { match: ['cauliflower', 'cauliflower rice'], density: 0.45 },
   { match: ['green bean', 'string bean', 'okra', 'green onion', 'spring onion', 'scallion'], density: 0.42 },
   { match: ['zucchini', 'summer squash', 'yellow squash'], density: 0.52 },
@@ -130,11 +132,34 @@ const DENSITIES: { match: string[]; density: number }[] = [
   { match: ['asparagus', 'beets', 'turnips', 'parsnip', 'sweet potatoes'], density: 0.56 },
   { match: ['potatoes'], density: 0.63 },
   { match: ['mashed potatoes'], density: 0.89 },
-  { match: ['tomatoes'], density: 0.76 },
+  { match: ['instant mashed potatoes'], density: 0.25 },
+  { match: ['hash brown potatoes'], density: 0.44 },
   { match: ['cherry tomatoes', 'grape tomatoes'], density: 0.63 },
-  { match: ['sun-dried tomatoes', 'sun dried tomatoes'], density: 0.23 },
-  { match: ['pumpkin puree', 'mashed sweet potatoes'], density: 1.04 },
+  {
+    match: ['puree', 'mashed sweet potatoes', 'mashed cauliflower', 'mashed butternut squash', 'mashed parsnip'],
+    density: 1.04,
+  },
+  { match: ['pickled beets'], density: 0.96 },
   { match: ['kimchi', 'sauerkraut'], density: 0.62 },
+  // Made from a vegetable above, and nothing like a cup of it. "Cream of broccoli
+  // soup" is soup. Null declines, for the ones with no weight worth defending.
+  { match: ['soup', 'brine'], density: 1.0 },
+  { match: ['soup mix'], density: 0.5 },
+  { match: ['tzatziki', 'raita'], density: 1.03 },
+  {
+    match: [
+      'broccoli sprout',
+      'broccoli rabe',
+      'broccoli raab',
+      'zucchini blossom',
+      'zucchini flower',
+      'parsnip chip',
+      'dehydrated potatoes',
+      'eggplant dip',
+      'gochujang powder',
+    ],
+    density: null,
+  },
   { match: ['strawberries', 'strawberry', 'blueberries', 'blueberry', 'raspberries', 'raspberry', 'blackberries', 'blackberry', 'mixed berries', 'mixed berry', 'frozen berries'], density: 0.63 },
   { match: ['raisins', 'raisin', 'dried cranberries'], density: 0.61 },
 
@@ -241,7 +266,7 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // name is taken. Longest term breaks a tie, so "peanut butter" (13) beats
 // "butter" (6), which ends in the same place, and "cream cheese" beats
 // "cream". Nobody has to maintain list order by hand.
-const DENSITY_MATCHERS: { re: RegExp; density: number }[] = DENSITIES.flatMap(
+const DENSITY_MATCHERS: { re: RegExp; density: number | null }[] = DENSITIES.flatMap(
   ({ match, density }) => match.map(term => ({ term, density }))
 )
   .sort((a, b) => b.term.length - a.term.length)
@@ -253,7 +278,7 @@ const DENSITY_MATCHERS: { re: RegExp; density: number }[] = DENSITIES.flatMap(
 const QUALIFIER_RE = /\s(?:with|in)\s/
 
 function latestTerm(text: string): number | null {
-  let best: { end: number; density: number } | null = null
+  let best: { end: number; density: number | null } | null = null
   // Matchers run longest first, so a strict `>` keeps the longer term on a tie.
   for (const { re, density } of DENSITY_MATCHERS) {
     for (const m of text.matchAll(re)) {
