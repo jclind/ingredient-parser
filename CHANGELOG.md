@@ -2,11 +2,13 @@
 
 ## 2.5.1 (2027-01-01)
 
-**More vegetables get a price by the cup.** `2 cups broccoli florets` has a price, where 2.5.0 returned `null`. New weights, mostly from USDA's cup measures: broccoli, cauliflower, Brussels sprouts, zucchini and summer squash, butternut and acorn squash, eggplant, cucumber, leeks, radishes, asparagus, beets, turnips, parsnips, potatoes, sweet potatoes, cherry and grape tomatoes, okra, scallions, bean sprouts, kimchi, and sauerkraut. Gochujang, aioli, tzatziki, soups, purees, and brines have one too. Plain tomatoes still have none, since a cup of them runs from 54 g dried to 240 g canned.
+**More vegetables get a price by the cup.** `2 cups broccoli florets` has a price, where 2.5.0 returned `null`. New weights, mostly from USDA's cup measures: broccoli, cauliflower, Brussels sprouts, zucchini, summer, butternut and acorn squash, eggplant, cucumber, leeks, radishes, asparagus, beets, turnips, parsnips, potatoes, sweet potatoes, cherry and grape tomatoes, okra, scallions, bean sprouts, pumpkin puree, kimchi, and sauerkraut. Gochujang has one too.
 
-**Some prices change.** Green beans were weighed as canned beans, green onions as onion, cauliflower rice as rice, and onion soup mix as onion. Each now uses its own weight.
+They apply only when the name is the food plus plain words like "fresh" or "diced", so `zucchini chips` and `eggplant dip` still return `null`. So do plain `tomatoes`, since a cup of them runs from 54 g dried to 240 g canned.
 
-**Mashed counts.** `1 cup sweet potatoes, mashed` weighs the same as `1 cup mashed sweet potatoes`.
+**Some prices drop.** Green beans were weighed as canned beans, green onions as onion, and cauliflower rice as rice. Each now uses its own weight.
+
+**Mashed counts.** `1 cup potatoes, mashed` weighs the same as `1 cup mashed potatoes`.
 
 ## 2.5.0 (2026-12-09)
 

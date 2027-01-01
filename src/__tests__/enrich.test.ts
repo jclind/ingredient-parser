@@ -266,12 +266,15 @@ describe('createEnricher', () => {
 
   it('weighs a mashed vegetable as mashed, wherever the line says so', async () => {
     const enrich = createEnricher({
-      transport: async () => res(200, { data: neutral({ name: 'sweet potatoes' }) }),
+      transport: async () => res(200, { data: neutral({ name: 'potatoes' }) }),
     })
-    for (const line of ['1 cup mashed sweet potatoes', '1 cup sweet potatoes, mashed']) {
-      const data = await enrich(parse(line))
-      expect(data?.price?.grams).toBeCloseTo(236.588 * 1.04)
+    for (const line of ['1 cup mashed potatoes', '1 cup yukon gold potatoes, mashed']) {
+      expect((await enrich(parse(line)))?.price?.grams).toBeCloseTo(236.588 * 0.89)
     }
+    for (const line of ['1 cup turnips, mashed', '1 cup beets, pickled', '1 cup dried potatoes']) {
+      expect((await enrich(parse(line)))?.price).toBeNull()
+    }
+    expect((await enrich(parse('1 cup chickpeas, mashed')))?.price?.grams).toBeCloseTo(236.588 * 0.72)
   })
 
   it('still prices a countable unit from the per-unit estimate', async () => {

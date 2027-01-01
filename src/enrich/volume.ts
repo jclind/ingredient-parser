@@ -41,7 +41,7 @@ export function volumeToMl(quantity: number, unitName: string): number | null {
 // which the caller renders as "no price" rather than a wrong one, so an honest
 // gap costs less than a bad guess. That's why shape-dependent things (pasta,
 // leafy greens packed vs loose) are deliberately left out.
-const DENSITIES: { match: string[]; density: number | null }[] = [
+const DENSITIES: { match: string[]; density: number }[] = [
   // Baking
   { match: ['brown sugar'], density: 0.72 },
   { match: ['powdered sugar', 'icing sugar', 'confectioners sugar'], density: 0.56 },
@@ -85,11 +85,9 @@ const DENSITIES: { match: string[]; density: number | null }[] = [
   { match: ['soy sauce', 'fish sauce', 'worcestershire'], density: 1.1 },
   { match: ['ketchup'], density: 1.15 },
   { match: ['mustard'], density: 1.05 },
-  { match: ['mayonnaise', 'mayo', 'aioli'], density: 0.95 },
+  { match: ['mayonnaise', 'mayo'], density: 0.95 },
   { match: ['salsa', 'tomato sauce', 'marinara', 'pasta sauce'], density: 1.03 },
   { match: ['tomato paste'], density: 1.1 },
-  // USDA's branded foods list plain gochujang at 20 g a tablespoon (FDC 2410981).
-  { match: ['gochujang'], density: 1.35 },
 
   // Grains and legumes
   { match: ['rice'], density: 0.85 },
@@ -114,52 +112,6 @@ const DENSITIES: { match: string[]; density: number | null }[] = [
   { match: ['celery'], density: 0.43 },
   { match: ['mushroom'], density: 0.29 },
   { match: ['peas'], density: 0.57 },
-  // Raw and cut up, each from USDA's weight for a cup of it. Where a bare word
-  // also starts another food (potato chips, beet greens), only the plural is
-  // listed. Two stay out. Cabbage is like the leafy greens, 70 g a cup shredded
-  // and 89 g chopped. Plain tomatoes run from 54 g dried to 240 g canned, and
-  // parse() drops both words.
-  { match: ['broccoli', 'brussels sprout', 'brussel sprout'], density: 0.38 },
-  { match: ['broccoli floret'], density: 0.3 },
-  { match: ['cauliflower', 'cauliflower rice'], density: 0.45 },
-  { match: ['green bean', 'string bean', 'okra', 'green onion', 'spring onion', 'scallion'], density: 0.42 },
-  { match: ['zucchini', 'summer squash', 'yellow squash'], density: 0.52 },
-  { match: ['butternut squash', 'acorn squash'], density: 0.59 },
-  { match: ['eggplant'], density: 0.35 },
-  { match: ['cucumber', 'bean sprout'], density: 0.44 },
-  { match: ['leek'], density: 0.38 },
-  { match: ['radishes'], density: 0.49 },
-  { match: ['asparagus', 'beets', 'turnips', 'parsnip', 'sweet potatoes'], density: 0.56 },
-  { match: ['potatoes'], density: 0.63 },
-  { match: ['mashed potatoes'], density: 0.89 },
-  { match: ['instant mashed potatoes'], density: 0.25 },
-  { match: ['hash brown potatoes'], density: 0.44 },
-  { match: ['cherry tomatoes', 'grape tomatoes'], density: 0.63 },
-  {
-    match: ['puree', 'mashed sweet potatoes', 'mashed cauliflower', 'mashed butternut squash', 'mashed parsnip'],
-    density: 1.04,
-  },
-  { match: ['pickled beets'], density: 0.96 },
-  { match: ['kimchi', 'sauerkraut'], density: 0.62 },
-  // Made from a vegetable above, and nothing like a cup of it. "Cream of broccoli
-  // soup" is soup. Null declines, for the ones with no weight worth defending.
-  { match: ['soup', 'brine'], density: 1.0 },
-  { match: ['soup mix'], density: 0.5 },
-  { match: ['tzatziki', 'raita'], density: 1.03 },
-  {
-    match: [
-      'broccoli sprout',
-      'broccoli rabe',
-      'broccoli raab',
-      'zucchini blossom',
-      'zucchini flower',
-      'parsnip chip',
-      'dehydrated potatoes',
-      'eggplant dip',
-      'gochujang powder',
-    ],
-    density: null,
-  },
   { match: ['strawberries', 'strawberry', 'blueberries', 'blueberry', 'raspberries', 'raspberry', 'blackberries', 'blackberry', 'mixed berries', 'mixed berry', 'frozen berries'], density: 0.63 },
   { match: ['raisins', 'raisin', 'dried cranberries'], density: 0.61 },
 
@@ -249,6 +201,52 @@ const DENSITIES: { match: string[]; density: number | null }[] = [
   { match: ['salt'], density: 1.2 },
 ]
 
+// Foods weighed only when the name is nothing but the food and words that don't
+// change it (PLAIN_WORDS). The table above matches a word anywhere, which is
+// wrong for vegetables: zucchini chips, eggplant dip, pickled beets and cream of
+// broccoli soup weigh nothing like a cup of the vegetable, and there's always
+// one more. Those fall through to the table above, and mostly to no price.
+//
+// Grams per ml from USDA's weight for a cup, raw and cut up. Cabbage and plain
+// tomatoes are left out. A cup of cabbage depends on the shred, and parse() drops
+// "canned" and "dried", so a cup of "tomatoes" is anything from 54 g to 240 g.
+const PLAIN_FOODS = new Map<string, number>(
+  (
+    [
+      [0.3, 'broccoli florets'],
+      [0.38, 'broccoli', 'chopped broccoli', 'brussels sprouts', 'brussel sprouts', 'leeks'],
+      [0.45, 'cauliflower', 'cauliflower florets', 'cauliflower rice', 'riced cauliflower'],
+      [0.42, 'green beans', 'string beans', 'okra', 'green onions', 'spring onions', 'scallions'],
+      [0.52, 'zucchini', 'summer squash', 'yellow squash'],
+      [0.59, 'butternut squash', 'acorn squash'],
+      [0.35, 'eggplant'],
+      [0.44, 'cucumber', 'cucumbers', 'bean sprouts'],
+      [0.49, 'radishes'],
+      [0.56, 'asparagus', 'beets', 'turnips', 'parsnips', 'sweet potatoes'],
+      [0.63, 'potatoes', 'cherry tomatoes', 'grape tomatoes', 'kimchi'],
+      [0.6, 'sauerkraut'],
+      [0.89, 'mashed potatoes'],
+      [1.04, 'pumpkin puree', 'pumpkin purée', 'mashed sweet potatoes'],
+      // USDA's branded foods list plain gochujang at 20 g a tablespoon (FDC 2410981).
+      [1.35, 'gochujang', 'gochujang paste'],
+    ] as [number, ...string[]][]
+  ).flatMap(([density, ...names]) => names.map(name => [name, density] as [string, number]))
+)
+
+const PLAIN_WORDS = new Set(
+  (
+    'fresh freshly frozen raw organic small medium large baby ripe red white gold golden yellow yukon russet fingerling ' +
+    'english persian chopped diced sliced cubed halved quartered peeled trimmed thinly finely roughly coarsely'
+  ).split(' ')
+)
+
+function plainFood(name: string): number | null {
+  const words = name.split(/\s+/)
+  // "Yellow squash" and "chopped broccoli" are in the map as written.
+  const plain = words.filter(word => !PLAIN_WORDS.has(word)).join(' ')
+  return PLAIN_FOODS.get(words.join(' ')) ?? PLAIN_FOODS.get(plain) ?? null
+}
+
 // Escape a table term for use inside a RegExp. Terms are plain words today, but
 // the table is edited by hand and a stray `.` or `(` would otherwise silently
 // become a wildcard.
@@ -266,7 +264,7 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // name is taken. Longest term breaks a tie, so "peanut butter" (13) beats
 // "butter" (6), which ends in the same place, and "cream cheese" beats
 // "cream". Nobody has to maintain list order by hand.
-const DENSITY_MATCHERS: { re: RegExp; density: number | null }[] = DENSITIES.flatMap(
+const DENSITY_MATCHERS: { re: RegExp; density: number }[] = DENSITIES.flatMap(
   ({ match, density }) => match.map(term => ({ term, density }))
 )
   .sort((a, b) => b.term.length - a.term.length)
@@ -278,7 +276,7 @@ const DENSITY_MATCHERS: { re: RegExp; density: number | null }[] = DENSITIES.fla
 const QUALIFIER_RE = /\s(?:with|in)\s/
 
 function latestTerm(text: string): number | null {
-  let best: { end: number; density: number | null } | null = null
+  let best: { end: number; density: number } | null = null
   // Matchers run longest first, so a strict `>` keeps the longer term on a tie.
   for (const { re, density } of DENSITY_MATCHERS) {
     for (const m of text.matchAll(re)) {
@@ -290,7 +288,9 @@ function latestTerm(text: string): number | null {
 }
 
 export function lookupDensity(ingredientName: string): number | null {
-  const name = ingredientName.toLowerCase()
+  const name = ingredientName.toLowerCase().trim()
+  const plain = plainFood(name)
+  if (plain !== null) return plain
   const cut = name.search(QUALIFIER_RE)
   // The whole name is the fallback, so "tuna in oil" still finds oil.
   return (cut > 0 ? latestTerm(name.slice(0, cut)) : null) ?? latestTerm(name)
