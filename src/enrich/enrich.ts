@@ -167,8 +167,9 @@ export function createProxyProvider(opts: EnricherOptions = {}): IngredientProvi
   }
 }
 
-// A cup of it mashed, pickled or dried isn't a cup of it raw.
-const FORM_RE = /\b(?:mashed|pur[eé]ed|pickled|instant|dried|canned)\b/i
+// A cup of it mashed, cooked or dried isn't a cup of it raw.
+const FORM_RE =
+  /\b(?:mashed|pur[eé]ed|pickled|instant|dried|dehydrated|canned|cooked|boiled|steamed|roasted|baked)\b/i
 
 /**
  * The name to look a density up by. parse() moves words like "dried" and

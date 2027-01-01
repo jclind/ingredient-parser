@@ -271,7 +271,7 @@ describe('createEnricher', () => {
     for (const line of ['1 cup mashed potatoes', '1 cup yukon gold potatoes, mashed']) {
       expect((await enrich(parse(line)))?.price?.grams).toBeCloseTo(236.588 * 0.89)
     }
-    for (const line of ['1 cup turnips, mashed', '1 cup beets, pickled', '1 cup dried potatoes']) {
+    for (const line of ['1 cup turnips, mashed', '1 cup beets, pickled', '1 cup dried potatoes', '1 cup broccoli, steamed']) {
       expect((await enrich(parse(line)))?.price).toBeNull()
     }
     expect((await enrich(parse('1 cup chickpeas, mashed')))?.price?.grams).toBeCloseTo(236.588 * 0.72)
